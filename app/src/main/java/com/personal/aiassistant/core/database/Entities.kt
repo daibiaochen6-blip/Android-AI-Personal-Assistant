@@ -1,0 +1,89 @@
+package com.personal.aiassistant.core.database
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "conversations")
+data class ConversationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "messages",
+    foreignKeys = [
+        ForeignKey(
+            entity = ConversationEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["conversationId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index("conversationId")]
+)
+data class MessageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val conversationId: Long,
+    /** user | assistant | tool | system */
+    val role: String,
+    val content: String,
+    /** JSON array of OpenAI tool_calls produced by an assistant message. */
+    val toolCallsJson: String? = null,
+    val toolCallId: String? = null,
+    val toolName: String? = null,
+    /** complete | error | cancelled | running */
+    val status: String = "complete",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "reminders", indices = [Index("status"), Index("nextTriggerAt")])
+data class ReminderEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val notes: String = "",
+    /** Epoch millis of the next (or only) occurrence. */
+    val triggerAt: Long,
+    /** NONE | DAILY | WEEKLY | MONTHLY */
+    val repeatRule: String = "NONE",
+    /** ACTIVE | COMPLETED | CANCELLED */
+    val status: String = "ACTIVE",
+    /** Scheduled alarm time, used to avoid duplicate notifications on reboot. */
+    val nextTriggerAt: Long = triggerAt,
+    val lastTriggeredAt: Long? = null,
+    val source: String = "user",
+    val conversationId: Long? = null,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "pending_actions",
+    indices = [Index("conversationId"), Index("status")]
+)
+data class PendingActionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val conversationId: Long,
+    val toolCallId: String,
+    val toolName: String,
+    val argumentsJson: String,
+    val preview: String,
+    /** pending | approved | rejected | executed | failed */
+    val status: String = "pending",
+    val resultJson: String? = null,
+    val resultSuccess: Boolean? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val resolvedAt: Long? = null
+)
+
+@Entity(tableName = "worker_runs", indices = [Index("startedAt")])
+data class WorkerRunEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val workerName: String,
+    val startedAt: Long,
+    val finishedAt: Long,
+    val success: Boolean,
+    val message: String
+)
