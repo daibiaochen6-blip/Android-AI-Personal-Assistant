@@ -10,6 +10,7 @@ import com.personal.aiassistant.data.email.EmailRepository
 import com.personal.aiassistant.domain.ToolResult
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
 /** Dependencies available to tools at execution time. */
 data class ToolContext(
