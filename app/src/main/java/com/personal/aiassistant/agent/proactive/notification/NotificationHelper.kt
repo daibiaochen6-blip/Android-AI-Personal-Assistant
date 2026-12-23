@@ -34,7 +34,7 @@ object NotificationHelper {
     private const val REMINDER_NOTIFICATION_BASE = 10_000
     private const val CALENDAR_NOTIFICATION_BASE = 20_000
 
-    private val timeFormatter = DateTimeFormatter.ofPattern("EEE, MMM d 'at' HH:mm")
+    private val timeFormatter = DateTimeFormatter.ofPattern("M月d日 EEE HH:mm", java.util.Locale.CHINA)
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -42,33 +42,33 @@ object NotificationHelper {
 
         val reminders = NotificationChannel(
             CHANNEL_REMINDERS,
-            "Reminders",
+            "提醒",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Exact reminders you create, including AI-scheduled reminders."
+            description = "你创建的提醒以及 AI 安排的提醒。"
             enableVibration(true)
             lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE
         }
         val proactive = NotificationChannel(
             CHANNEL_PROACTIVE,
-            "Proactive assistant",
+            "主动助理",
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Background checks and assistant follow-ups."
+            description = "后台检查与助理主动跟进。"
         }
         val calendar = NotificationChannel(
             CHANNEL_CALENDAR,
-            "Calendar alerts",
+            "日历提醒",
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Upcoming events detected from your device calendar."
+            description = "从设备日历检测到的即将开始的日程。"
         }
         val background = NotificationChannel(
             CHANNEL_BACKGROUND,
-            "Background task status",
+            "后台任务状态",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Low-priority status from background workers."
+            description = "后台任务的低优先级状态通知。"
         }
         manager.createNotificationChannel(reminders)
         manager.createNotificationChannel(proactive)
@@ -121,8 +121,8 @@ object NotificationHelper {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
             .setContentIntent(openIntent)
-            .addAction(0, "Complete", completeIntent)
-            .addAction(0, "Snooze 10m", snoozeIntent)
+            .addAction(0, "完成", completeIntent)
+            .addAction(0, "延后 10 分钟", snoozeIntent)
             .build()
         NotificationManagerCompat.from(context).notify(reminderNotificationId(reminder.id), notification)
     }
@@ -142,7 +142,7 @@ object NotificationHelper {
             requestCode = CALENDAR_NOTIFICATION_BASE + (event.id % 5_000_000L).toInt()
         )
         val text = buildString {
-            append("Starts at $whenText")
+            append("开始于 $whenText")
             if (event.location.isNotBlank()) append(" · ${event.location}")
         }
         val notification = NotificationCompat.Builder(context, CHANNEL_CALENDAR)
@@ -162,9 +162,9 @@ object NotificationHelper {
     }
 
     private fun repeatLabel(rule: String): String = when (rule) {
-        ReminderRepeat.DAILY -> "Repeats daily"
-        ReminderRepeat.WEEKLY -> "Repeats weekly"
-        ReminderRepeat.MONTHLY -> "Repeats monthly"
+        ReminderRepeat.DAILY -> "每天重复"
+        ReminderRepeat.WEEKLY -> "每周重复"
+        ReminderRepeat.MONTHLY -> "每月重复"
         else -> ""
     }
 

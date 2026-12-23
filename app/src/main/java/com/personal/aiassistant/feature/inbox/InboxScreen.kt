@@ -101,9 +101,9 @@ fun InboxScreen(vm: InboxViewModel = viewModel()) {
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Inbox", style = MaterialTheme.typography.displayMedium)
+                        Text("邮箱", style = MaterialTheme.typography.displayMedium)
                         Text(
-                            "Email provider interface · phase 1",
+                            "邮箱服务商接口 · 第一阶段",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -132,10 +132,9 @@ fun InboxScreen(vm: InboxViewModel = viewModel()) {
                             )
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("No mailbox connected", style = MaterialTheme.typography.titleLarge)
+                                Text("尚未连接邮箱", style = MaterialTheme.typography.titleLarge)
                                 Text(
-                                    "The EmailProvider contract is implemented; Gmail API and IMAP " +
-                                        "backends are not wired in this build.",
+                                    "EmailProvider 接口已经实现，但当前版本还没有接入 Gmail API 或 IMAP 后端。",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -143,9 +142,9 @@ fun InboxScreen(vm: InboxViewModel = viewModel()) {
                         }
                         Spacer(Modifier.height(14.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PillBadge(text = "Read-only design")
+                            PillBadge(text = "只读设计")
                             PillBadge(
-                                text = "Never auto-sends",
+                                text = "绝不自动发送",
                                 containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer
                             )
@@ -155,7 +154,7 @@ fun InboxScreen(vm: InboxViewModel = viewModel()) {
                             onClick = {
                                 vm.runCheckNow {
                                     scope.launch {
-                                        snackbarHostState.showSnackbar("Email check enqueued with WorkManager.")
+                                        snackbarHostState.showSnackbar("已通过 WorkManager 安排一次邮箱检查。")
                                     }
                                 }
                             },
@@ -163,55 +162,54 @@ fun InboxScreen(vm: InboxViewModel = viewModel()) {
                         ) {
                             Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Run background check now")
+                            Text("立即执行一次后台检查")
                         }
                     }
                 }
             }
 
             item(key = "capabilities_header") {
-                SectionHeader("Planned capabilities")
+                SectionHeader("规划中的能力")
             }
             item(key = "capabilities") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     CapabilityRow(
-                        title = "Unread email summary",
-                        detail = "Provider method listUnread() is ready; AI tool list_unread_emails reports not-configured honestly.",
-                        badge = "Interface ready"
+                        title = "未读邮件摘要",
+                        detail = "Provider 方法 listUnread() 已就绪；AI 工具 list_unread_emails 会如实返回未配置错误。",
+                        badge = "接口就绪"
                     )
                     CapabilityRow(
-                        title = "Search emails",
-                        detail = "Provider method search() is ready for Gmail query syntax or IMAP search.",
-                        badge = "Interface ready"
+                        title = "搜索邮件",
+                        detail = "Provider 方法 search() 已就绪，可接入 Gmail 查询语法或 IMAP 搜索。",
+                        badge = "接口就绪"
                     )
                     CapabilityRow(
-                        title = "Thread summary",
-                        detail = "summarizeThread() returns thread messages for the assistant to summarize.",
-                        badge = "Interface ready"
+                        title = "邮件会话总结",
+                        detail = "summarizeThread() 返回会话邮件，供助理总结。",
+                        badge = "接口就绪"
                     )
                     CapabilityRow(
-                        title = "Reply drafts",
-                        detail = "createReplyDraft() is local-only. There is deliberately no send API in this release.",
-                        badge = "Draft only"
+                        title = "回复草稿",
+                        detail = "createReplyDraft() 仅在本地生成草稿；本版本故意没有提供发送接口。",
+                        badge = "仅草稿"
                     )
                     CapabilityRow(
-                        title = "Periodic important-email checks",
-                        detail = "EmailCheckWorker is scheduled hourly with a network constraint and logs each run.",
-                        badge = "Worker active"
+                        title = "定时检查重要邮件",
+                        detail = "EmailCheckWorker 每小时执行一次（需要联网），并记录每次运行结果。",
+                        badge = "后台任务已启用"
                     )
                 }
             }
 
             item(key = "runs_header") {
-                SectionHeader("Background email checks")
+                SectionHeader("后台邮箱检查记录")
             }
             if (runs.isEmpty()) {
                 item(key = "runs_empty") {
                     EmptyState(
                         icon = Icons.AutoMirrored.Rounded.ScheduleSend,
-                        title = "No checks recorded yet",
-                        body = "The hourly WorkManager check will log its result here. " +
-                            "Use \"Run background check now\" to trigger one immediately."
+                        title = "还没有检查记录",
+                        body = "每小时一次的后台检查会在这里记录结果。也可以点击上方按钮立即触发一次。"
                     )
                 }
             } else {

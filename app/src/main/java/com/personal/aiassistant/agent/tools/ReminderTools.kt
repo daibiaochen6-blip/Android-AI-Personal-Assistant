@@ -11,19 +11,19 @@ import java.time.ZoneId
 class GetCurrentTimeTool : AgentTool {
     override val name = "get_current_time"
     override val description =
-        "Get the user's current local date, time, timezone and epoch milliseconds. Use it before scheduling reminders or calendar events so relative times like 'tomorrow at 9' are correct."
+        "获取用户当前的本地日期、时间、时区和毫秒时间戳。在创建提醒或日程前调用，确保“明天上午9点”这类相对时间准确。"
     override val parameters = schema("""{"type":"object","properties":{},"required":[]}""")
     override val requiresConfirmation = false
     override val category = ToolCategory.TIME
 
-    override suspend fun preview(args: JsonObject, ctx: ToolContext): String = "Read current time"
+    override suspend fun preview(args: JsonObject, ctx: ToolContext): String = "读取当前时间"
 
     override suspend fun execute(args: JsonObject, ctx: ToolContext, conversationId: Long?): ToolResult {
         val zone = ZoneId.systemDefault()
         val now = LocalDateTime.now(zone)
         return ToolResult.ok(
-            "Local date-time: ${now.withNano(0)} (${now.dayOfWeek})\n" +
-                "Timezone: ${zone.id}\nEpoch millis: ${System.currentTimeMillis()}"
+            "本地日期时间：${now.withNano(0)}（${now.dayOfWeek}）\n" +
+                "时区：${zone.id}\n毫秒时间戳：${System.currentTimeMillis()}"
         )
     }
 }
@@ -31,19 +31,17 @@ class GetCurrentTimeTool : AgentTool {
 class CreateReminderTool : AgentTool {
     override val name = "create_reminder"
     override val description =
-        "Create a local reminder that triggers an Android notification even when the app is closed. " +
-            "Requires user confirmation. Use local ISO-8601 time for time_iso (e.g. 2026-12-24T09:00:00). " +
-            "repeat can be NONE, DAILY, WEEKLY or MONTHLY."
+        "创建一个本机提醒，即使应用未打开也会触发系统通知。需要用户确认。time_iso 使用本地 ISO-8601 时间（如 2026-12-24T09:00:00）；repeat 可选 NONE、DAILY、WEEKLY、MONTHLY。"
     override val parameters = schema(
         """
         {
           "type": "object",
           "properties": {
-            "title": {"type": "string", "description": "Short reminder title"},
-            "notes": {"type": "string", "description": "Optional details"},
-            "time_iso": {"type": "string", "description": "Local ISO-8601 date-time, e.g. 2026-12-24T09:00:00"},
-            "epoch_ms": {"type": "integer", "description": "Alternative to time_iso: epoch milliseconds"},
-            "repeat": {"type": "string", "enum": ["NONE", "DAILY", "WEEKLY", "MONTHLY"], "description": "Repeat rule, default NONE"}
+            "title": {"type": "string", "description": "提醒标题"},
+            "notes": {"type": "string", "description": "可选备注"},
+            "time_iso": {"type": "string", "description": "本地 ISO-8601 日期时间，例如 2026-12-24T09:00:00"},
+            "epoch_ms": {"type": "integer", "description": "可选：毫秒时间戳，替代 time_iso"},
+            "repeat": {"type": "string", "enum": ["NONE", "DAILY", "WEEKLY", "MONTHLY"], "description": "重复规则，默认 NONE"}
           },
           "required": ["title", "time_iso"]
         }
@@ -53,16 +51,16 @@ class CreateReminderTool : AgentTool {
     override val category = ToolCategory.REMINDER
 
     override suspend fun preview(args: JsonObject, ctx: ToolContext): String {
-        val title = args.str("title") ?: "(untitled)"
+        val title = args.str("title") ?: "（未命名）"
         val repeat = args.str("repeat")?.uppercase() ?: ReminderRepeat.NONE
         val time = runCatching { TimeUtil.parseUserTime(args.str("time_iso"), args.long("epoch_ms")) }
             .getOrNull()
-        val timeText = time?.let { TimeUtil.format(it) } ?: (args.str("time_iso") ?: "unknown time")
+        val timeText = time?.let { TimeUtil.format(it) } ?: (args.str("time_iso") ?: "未知时间")
         val notes = args.str("notes")
         return buildString {
-            append("Create reminder \"$title\"\nWhen: $timeText")
-            if (repeat != ReminderRepeat.NONE) append("\nRepeat: $repeat")
-            if (!notes.isNullOrBlank()) append("\nNotes: $notes")
+            append("创建提醒“$title”\n时间：$timeText")
+            if (repeat != ReminderRepeat.NONE) append("\n重复：$repeat")
+            if (!notes.isNullOrBlank()) append("\n备注：$notes")
         }
     }
 
@@ -80,24 +78,24 @@ class CreateReminderTool : AgentTool {
                 conversationId = conversationId
             )
             ToolResult.ok(
-                "Reminder #${reminder.id} created: \"${reminder.title}\" at ${TimeUtil.format(reminder.nextTriggerAt)}" +
-                    " (repeat: ${reminder.repeatRule}). System alarm scheduled."
+                "已创建提醒 #${reminder.id}：“${reminder.title}”，时间 ${TimeUtil.format(reminder.nextTriggerAt)}" +
+                    "（重复：${reminder.repeatRule}），已安排系统闹钟。"
             )
         } catch (e: Exception) {
-            ToolResult.error(e.message ?: "Failed to create reminder.")
+            ToolResult.error(e.message ?: "创建提醒失败。")
         }
     }
 }
 
 class ListRemindersTool : AgentTool {
     override val name = "list_reminders"
-    override val description = "List the user's reminders with their IDs, status and next trigger time."
+    override val description = "列出用户的提醒，包含编号、状态和下次触发时间。"
     override val parameters = schema(
         """
         {
           "type": "object",
           "properties": {
-            "include_completed": {"type": "boolean", "description": "Include completed and cancelled reminders"}
+            "include_completed": {"type": "boolean", "description": "是否包含已完成和已取消的提醒"}
           },
           "required": []
         }
@@ -106,37 +104,37 @@ class ListRemindersTool : AgentTool {
     override val requiresConfirmation = false
     override val category = ToolCategory.REMINDER
 
-    override suspend fun preview(args: JsonObject, ctx: ToolContext): String = "Read reminders"
+    override suspend fun preview(args: JsonObject, ctx: ToolContext): String = "读取提醒列表"
 
     override suspend fun execute(args: JsonObject, ctx: ToolContext, conversationId: Long?): ToolResult {
         val includeCompleted = args.bool("include_completed", false)
         val reminders = ctx.reminderRepository.getAll()
             .filter { includeCompleted || it.status == ReminderStatus.ACTIVE }
-        if (reminders.isEmpty()) return ToolResult.ok("No reminders found.")
+        if (reminders.isEmpty()) return ToolResult.ok("暂无提醒。")
         return ToolResult.ok(reminders.joinToString("\n") { formatReminder(it) })
     }
 
     private fun formatReminder(r: ReminderEntity): String {
         val whenText = if (r.status == ReminderStatus.ACTIVE) TimeUtil.format(r.nextTriggerAt)
         else TimeUtil.format(r.triggerAt)
-        return "#${r.id} [${r.status}] \"${r.title}\" — $whenText (repeat: ${r.repeatRule})" +
-            if (r.notes.isNotBlank()) " Notes: ${r.notes}" else ""
+        return "#${r.id} [${r.status}] “${r.title}” — $whenText（重复：${r.repeatRule}）" +
+            if (r.notes.isNotBlank()) " 备注：${r.notes}" else ""
     }
 }
 
 class UpdateReminderTool : AgentTool {
     override val name = "update_reminder"
     override val description =
-        "Modify or reschedule an existing reminder. Requires user confirmation. Provide only the fields to change."
+        "修改或重新安排已有提醒。需要用户确认。只需提供要修改的字段。"
     override val parameters = schema(
         """
         {
           "type": "object",
           "properties": {
-            "reminder_id": {"type": "integer", "description": "ID of the reminder to update"},
+            "reminder_id": {"type": "integer", "description": "要修改的提醒编号"},
             "title": {"type": "string"},
             "notes": {"type": "string"},
-            "time_iso": {"type": "string", "description": "New local ISO-8601 date-time"},
+            "time_iso": {"type": "string", "description": "新的本地 ISO-8601 时间"},
             "epoch_ms": {"type": "integer"},
             "repeat": {"type": "string", "enum": ["NONE", "DAILY", "WEEKLY", "MONTHLY"]}
           },
@@ -148,16 +146,16 @@ class UpdateReminderTool : AgentTool {
     override val category = ToolCategory.REMINDER
 
     override suspend fun preview(args: JsonObject, ctx: ToolContext): String {
-        val id = args.long("reminder_id") ?: return "Update reminder"
+        val id = args.long("reminder_id") ?: return "修改提醒"
         val existing = ctx.reminderRepository.getById(id)
         val time = runCatching { TimeUtil.parseUserTime(args.str("time_iso"), args.long("epoch_ms")) }
             .getOrNull()
         return buildString {
-            append(if (existing != null) "Update reminder #$id \"${existing.title}\"" else "Update reminder #$id")
-            args.str("title")?.let { append("\nNew title: $it") }
-            args.str("notes")?.let { append("\nNew notes: $it") }
-            time?.let { append("\nNew time: ${TimeUtil.format(it)}") }
-            args.str("repeat")?.let { append("\nNew repeat: ${it.uppercase()}") }
+            append(if (existing != null) "修改提醒 #$id“${existing.title}”" else "修改提醒 #$id")
+            args.str("title")?.let { append("\n新标题：$it") }
+            args.str("notes")?.let { append("\n新备注：$it") }
+            time?.let { append("\n新时间：${TimeUtil.format(it)}") }
+            args.str("repeat")?.let { append("\n新重复规则：${it.uppercase()}") }
         }
     }
 
@@ -174,23 +172,23 @@ class UpdateReminderTool : AgentTool {
                 repeatRule = args.str("repeat")?.uppercase()
             )
             ToolResult.ok(
-                "Reminder #${updated.id} updated: \"${updated.title}\" at ${TimeUtil.format(updated.nextTriggerAt)}" +
-                    " (repeat: ${updated.repeatRule})."
+                "已更新提醒 #${updated.id}：“${updated.title}”，时间 ${TimeUtil.format(updated.nextTriggerAt)}" +
+                    "（重复：${updated.repeatRule}）。"
             )
         } catch (e: Exception) {
-            ToolResult.error(e.message ?: "Failed to update reminder.")
+            ToolResult.error(e.message ?: "修改提醒失败。")
         }
     }
 }
 
 class CompleteReminderTool : AgentTool {
     override val name = "complete_reminder"
-    override val description = "Mark a reminder as completed and cancel its future alarms. Requires user confirmation."
+    override val description = "把提醒标记为已完成并取消后续闹钟。需要用户确认。"
     override val parameters = schema(
         """
         {
           "type": "object",
-          "properties": {"reminder_id": {"type": "integer"}},
+          "properties": {"reminder_id": {"type": "integer", "description": "提醒编号"}},
           "required": ["reminder_id"]
         }
         """
@@ -201,30 +199,30 @@ class CompleteReminderTool : AgentTool {
     override suspend fun preview(args: JsonObject, ctx: ToolContext): String {
         val id = args.long("reminder_id")
         val existing = id?.let { ctx.reminderRepository.getById(it) }
-        return "Mark reminder #${id ?: "?"} \"${existing?.title ?: ""}\" as completed"
+        return "将提醒 #${id ?: "?"}“${existing?.title ?: ""}”标记为已完成"
     }
 
     override suspend fun execute(args: JsonObject, ctx: ToolContext, conversationId: Long?): ToolResult {
         return try {
             val id = args.reqLong("reminder_id")
             val existing = ctx.reminderRepository.getById(id)
-                ?: return ToolResult.error("Reminder #$id was not found.")
+                ?: return ToolResult.error("未找到提醒 #$id。")
             ctx.reminderRepository.complete(id)
-            ToolResult.ok("Reminder #$id \"${existing.title}\" marked as completed.")
+            ToolResult.ok("提醒 #$id“${existing.title}”已标记为完成。")
         } catch (e: Exception) {
-            ToolResult.error(e.message ?: "Failed to complete reminder.")
+            ToolResult.error(e.message ?: "完成提醒失败。")
         }
     }
 }
 
 class DeleteReminderTool : AgentTool {
     override val name = "delete_reminder"
-    override val description = "Delete a reminder and cancel its alarms. Requires user confirmation."
+    override val description = "删除提醒并取消它的闹钟。需要用户确认。"
     override val parameters = schema(
         """
         {
           "type": "object",
-          "properties": {"reminder_id": {"type": "integer"}},
+          "properties": {"reminder_id": {"type": "integer", "description": "提醒编号"}},
           "required": ["reminder_id"]
         }
         """
@@ -235,18 +233,18 @@ class DeleteReminderTool : AgentTool {
     override suspend fun preview(args: JsonObject, ctx: ToolContext): String {
         val id = args.long("reminder_id")
         val existing = id?.let { ctx.reminderRepository.getById(it) }
-        return "Delete reminder #${id ?: "?"} \"${existing?.title ?: ""}\""
+        return "删除提醒 #${id ?: "?"}“${existing?.title ?: ""}”"
     }
 
     override suspend fun execute(args: JsonObject, ctx: ToolContext, conversationId: Long?): ToolResult {
         return try {
             val id = args.reqLong("reminder_id")
             val existing = ctx.reminderRepository.getById(id)
-                ?: return ToolResult.error("Reminder #$id was not found.")
+                ?: return ToolResult.error("未找到提醒 #$id。")
             ctx.reminderRepository.delete(id)
-            ToolResult.ok("Reminder #$id \"${existing.title}\" deleted.")
+            ToolResult.ok("提醒 #$id“${existing.title}”已删除。")
         } catch (e: Exception) {
-            ToolResult.error(e.message ?: "Failed to delete reminder.")
+            ToolResult.error(e.message ?: "删除提醒失败。")
         }
     }
 }

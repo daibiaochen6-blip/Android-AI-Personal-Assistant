@@ -14,7 +14,7 @@ import java.time.Instant
 import java.time.ZoneId
 
 class CalendarPermissionException(
-    message: String = "Calendar permission is not granted. Grant it from the Calendar tab or Settings."
+    message: String = "尚未授予日历权限，请在“日历”页面授权后再试。"
 ) : Exception(message)
 
 data class CalendarInfo(
@@ -137,10 +137,10 @@ class CalendarRepository(private val context: Context) {
         calendarId: Long? = null
     ): Long = withContext(Dispatchers.IO) {
         if (!hasWritePermission()) throw CalendarPermissionException()
-        require(title.isNotBlank()) { "Event title cannot be empty." }
-        require(endMillis > startMillis) { "Event end time must be after the start time." }
+        require(title.isNotBlank()) { "日程标题不能为空。" }
+        require(endMillis > startMillis) { "日程结束时间必须晚于开始时间。" }
         val targetCalendar = calendarId ?: defaultWritableCalendarId()
-            ?: throw IllegalStateException("No writable calendar account was found on this device.")
+            ?: throw IllegalStateException("设备上没有找到可写入的日历账户。")
         val values = ContentValues().apply {
             put(CalendarContract.Events.CALENDAR_ID, targetCalendar)
             put(CalendarContract.Events.TITLE, title.trim())
@@ -151,7 +151,7 @@ class CalendarRepository(private val context: Context) {
             put(CalendarContract.Events.DESCRIPTION, description.trim())
         }
         val uri = context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
-            ?: throw IllegalStateException("Calendar provider rejected the new event.")
+            ?: throw IllegalStateException("系统日历拒绝写入新日程。")
         ContentUris.parseId(uri)
     }
 

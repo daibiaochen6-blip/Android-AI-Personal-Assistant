@@ -46,7 +46,7 @@ class ApprovalManager(private val pendingActionDao: PendingActionDao) {
         if (tool == null) {
             val failed = action.copy(
                 status = PendingStatus.FAILED,
-                resultJson = "Unknown tool: ${action.toolName}",
+                resultJson = "未知工具：${action.toolName}",
                 resultSuccess = false,
                 resolvedAt = System.currentTimeMillis()
             )
@@ -61,7 +61,7 @@ class ApprovalManager(private val pendingActionDao: PendingActionDao) {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            ToolResult.error(e.message ?: "Tool execution failed.")
+            ToolResult.error(e.message ?: "工具执行失败。")
         }
         val resolved = approved.copy(
             status = if (result.success) PendingStatus.EXECUTED else PendingStatus.FAILED,
@@ -78,7 +78,7 @@ class ApprovalManager(private val pendingActionDao: PendingActionDao) {
         if (action.status != PendingStatus.PENDING) return action
         val rejected = action.copy(
             status = PendingStatus.REJECTED,
-            resultJson = "The user declined this action. It was NOT executed.",
+            resultJson = "用户拒绝执行此操作，未进行任何更改。",
             resultSuccess = false,
             resolvedAt = System.currentTimeMillis()
         )

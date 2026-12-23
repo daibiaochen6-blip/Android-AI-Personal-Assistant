@@ -45,6 +45,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personal.aiassistant.AssistantApplication
 import com.personal.aiassistant.agent.tools.AgentTool
 import com.personal.aiassistant.agent.tools.ToolCategory
+import com.personal.aiassistant.agent.proactive.workers.CalendarCheckWorker
+import com.personal.aiassistant.agent.proactive.workers.EmailCheckWorker
+import com.personal.aiassistant.agent.proactive.workers.ReminderCheckWorker
 import com.personal.aiassistant.ui.components.ExpressiveCard
 import com.personal.aiassistant.ui.components.IconBubble
 import com.personal.aiassistant.ui.components.PillBadge
@@ -77,6 +80,21 @@ private fun categoryIcon(category: ToolCategory): ImageVector = when (category) 
     ToolCategory.TIME -> Icons.Rounded.Schedule
 }
 
+private fun categoryLabel(category: ToolCategory): String = when (category) {
+    ToolCategory.REMINDER -> "提醒"
+    ToolCategory.CALENDAR -> "日历"
+    ToolCategory.SEARCH -> "联网"
+    ToolCategory.EMAIL -> "邮箱"
+    ToolCategory.TIME -> "时间"
+}
+
+private fun workerLabel(name: String): String = when (name) {
+    ReminderCheckWorker.WORK_NAME -> "提醒补漏检查"
+    CalendarCheckWorker.WORK_NAME -> "日历临期检查"
+    EmailCheckWorker.WORK_NAME -> "邮箱检查"
+    else -> name.replace('_', ' ')
+}
+
 @Composable
 fun ToolsScreen(vm: ToolsViewModel = viewModel()) {
     val pendingCount by vm.pendingCount.collectAsStateWithLifecycle()
@@ -98,9 +116,9 @@ fun ToolsScreen(vm: ToolsViewModel = viewModel()) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Tools", style = MaterialTheme.typography.displayMedium)
+                    Text("工具", style = MaterialTheme.typography.displayMedium)
                     Text(
-                        "Unified registry the assistant can call",
+                        "助理可以调用的统一工具注册表",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -119,9 +137,9 @@ fun ToolsScreen(vm: ToolsViewModel = viewModel()) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                StatCard("${vm.tools.size}", "tools", Modifier.weight(1f))
-                StatCard("$readOnlyCount", "read-only", Modifier.weight(1f))
-                StatCard("$confirmCount", "need confirm", Modifier.weight(1f))
+                StatCard("${vm.tools.size}", "个工具", Modifier.weight(1f))
+                StatCard("$readOnlyCount", "只读工具", Modifier.weight(1f))
+                StatCard("$confirmCount", "需确认", Modifier.weight(1f))
             }
         }
 
@@ -139,7 +157,7 @@ fun ToolsScreen(vm: ToolsViewModel = viewModel()) {
                         Icon(Icons.Rounded.Shield, contentDescription = null)
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            "$pendingCount write action(s) waiting for your confirmation in chat.",
+                            "有 $pendingCount 个写操作正在聊天中等待你确认。",
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
@@ -148,14 +166,14 @@ fun ToolsScreen(vm: ToolsViewModel = viewModel()) {
         }
 
         item(key = "registry_header") {
-            SectionHeader("Tool registry")
+            SectionHeader("工具注册表")
         }
         items(vm.tools, key = { "tool_${it.name}" }) { tool ->
             ToolCard(tool)
         }
 
         item(key = "plugins_header") {
-            SectionHeader("Plugins & extension points")
+            SectionHeader("插件与扩展点")
         }
         item(key = "plugins") {
             ExpressiveCard(shape = AppShapes.card) {
@@ -164,10 +182,10 @@ fun ToolsScreen(vm: ToolsViewModel = viewModel()) {
                         IconBubble(icon = Icons.Rounded.Extension, size = 42)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text("ToolPlugin interface", style = MaterialTheme.typography.titleMedium)
+                            Text("ToolPlugin 接口", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Third-party tools can implement ToolPlugin and register into ToolRegistry. " +
-                                    "EmailPushWatcher reserves a hook for Gmail push / IMAP IDLE.",
+                                "第三方工具可以实现 ToolPlugin 并注册进 ToolRegistry；" +
+                                    "EmailPushWatcher 已预留 Gmail 推送 / IMAP IDLE 的事件监听接口。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -175,7 +193,7 @@ fun ToolsScreen(vm: ToolsViewModel = viewModel()) {
                     }
                     Spacer(Modifier.height(10.dp))
                     PillBadge(
-                        text = if (vm.plugins.isEmpty()) "No plugins installed" else "${vm.plugins.size} plugin(s) loaded",
+                        text = if (vm.plugins.isEmpty()) "尚未安装插件" else "已加载 ${vm.plugins.size} 个插件",
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -184,13 +202,13 @@ fun ToolsScreen(vm: ToolsViewModel = viewModel()) {
         }
 
         item(key = "workers_header") {
-            SectionHeader("Background workers")
+            SectionHeader("后台任务")
         }
         if (runs.isEmpty()) {
             item(key = "workers_empty") {
                 ExpressiveCard(shape = AppShapes.cardSmall) {
                     Text(
-                        "No worker runs recorded yet. Reminder, calendar and email checks are scheduled with WorkManager.",
+                        "还没有后台任务运行记录。提醒补漏、日历和邮箱检查已通过 WorkManager 调度。",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
@@ -218,7 +236,7 @@ fun ToolsScreen(vm: ToolsViewModel = viewModel()) {
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                run.workerName.replace('_', ' '),
+                                workerLabel(run.workerName),
                                 style = MaterialTheme.typography.labelLarge
                             )
                             Text(
@@ -249,13 +267,12 @@ fun ToolsScreen(vm: ToolsViewModel = viewModel()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Shield, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Human approval gate", style = MaterialTheme.typography.titleMedium)
+                        Text("人工确认关卡", style = MaterialTheme.typography.titleMedium)
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "The model can only request a write tool. The agent loop stores it as a pending action " +
-                            "and stops. Nothing executes until you tap Confirm in the chat; declining sends the " +
-                            "model a rejection result instead of running the tool.",
+                        "模型只能“请求”调用写工具。Agent 循环会把它保存为待确认操作并暂停，只有你在聊天中点击“确认执行”后才会真正执行；" +
+                            "点击“取消”则把拒绝结果回传给模型，不会进行任何修改。",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -302,13 +319,13 @@ private fun ToolCard(tool: AgentTool) {
                         fontFamily = FontFamily.Monospace
                     )
                     Text(
-                        tool.category.label,
+                        categoryLabel(tool.category),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 PillBadge(
-                    text = if (tool.requiresConfirmation) "Confirm" else "Read-only",
+                    text = if (tool.requiresConfirmation) "需确认" else "只读",
                     containerColor = if (tool.requiresConfirmation) MaterialTheme.colorScheme.tertiaryContainer
                     else MaterialTheme.colorScheme.secondaryContainer,
                     contentColor = if (tool.requiresConfirmation) MaterialTheme.colorScheme.onTertiaryContainer

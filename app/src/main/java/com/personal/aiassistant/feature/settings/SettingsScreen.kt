@@ -28,7 +28,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Search
@@ -64,6 +63,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personal.aiassistant.agent.proactive.notification.NotificationHelper
+import com.personal.aiassistant.domain.ProviderPresets
 import com.personal.aiassistant.domain.SearchProvider
 import com.personal.aiassistant.ui.components.ConfirmDialog
 import com.personal.aiassistant.ui.components.ExpressiveCard
@@ -105,6 +105,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
         }
     }
 
+    var selectedPresetId by remember { mutableStateOf("custom") }
     var baseUrl by remember { mutableStateOf("") }
     var model by remember { mutableStateOf("") }
     var systemPrompt by remember { mutableStateOf("") }
@@ -115,6 +116,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
             baseUrl = settings.baseUrl
             model = settings.model
             systemPrompt = settings.systemPrompt
+            selectedPresetId = ProviderPresets.findByBaseUrl(settings.baseUrl)?.id ?: "custom"
             fieldsInitialized = true
         }
     }
@@ -134,6 +136,9 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
     var showClearHistory by remember { mutableStateOf(false) }
     var showClearTasks by remember { mutableStateOf(false) }
 
+    val preset = ProviderPresets.byId(selectedPresetId)
+    val suggestedModels = (preset.models + uiState.fetchedModels).distinct()
+
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier
@@ -149,9 +154,9 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Settings", style = MaterialTheme.typography.displayMedium)
+                        Text("设置", style = MaterialTheme.typography.displayMedium)
                         Text(
-                            "Local-first · BYOK · encrypted secrets",
+                            "本地优先 · 自带密钥 · 加密存储",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -172,7 +177,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                 }
             }
 
-            item(key = "api_header") { SectionHeader("AI provider (OpenAI compatible)") }
+            item(key = "api_header") { SectionHeader("AI 服务商（OpenAI 兼容协议）") }
             item(key = "api_card") {
                 ExpressiveCard(shape = AppShapes.card) {
                     Column(
@@ -182,13 +187,39 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
-                            Text("Bring your own key", style = MaterialTheme.typography.titleMedium)
+                            Text("选择服务商与模型", style = MaterialTheme.typography.titleMedium)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ProviderPresets.all.forEach { item ->
+                                FilterChip(
+                                    selected = selectedPresetId == item.id,
+                                    onClick = {
+                                        selectedPresetId = item.id
+                                        if (item.baseUrl.isNotBlank()) baseUrl = item.baseUrl
+                                        if (item.defaultModel.isNotBlank()) model = item.defaultModel
+                                    },
+                                    label = { Text(item.name) },
+                                    shape = AppShapes.pill
+                                )
+                            }
+                        }
+                        if (preset.hint.isNotBlank()) {
+                            Text(
+                                preset.hint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         OutlinedTextField(
                             value = baseUrl,
                             onValueChange = { baseUrl = it },
                             label = { Text("Base URL") },
-                            supportingText = { Text("e.g. https://api.openai.com/v1 or your local server") },
+                            supportingText = { Text("一般以 /v1 结尾，例如 https://api.deepseek.com/v1") },
                             singleLine = true,
                             shape = AppShapes.field,
                             modifier = Modifier.fillMaxWidth()
@@ -196,19 +227,87 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                         OutlinedTextField(
                             value = model,
                             onValueChange = { model = it },
-                            label = { Text("Model") },
+                            label = { Text("模型名称") },
+                            supportingText = { Text("必须与服务商支持的名称完全一致（区分大小写、不要有多余空格）") },
                             singleLine = true,
                             shape = AppShapes.field,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        if (suggestedModels.isNotEmpty()) {
+                            Text(
+                                text = if (uiState.fetchedModels.isNotEmpty()) "可选模型（含接口返回的列表）" else "常见模型（点击选用，也可手动输入）",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                suggestedModels.forEach { candidate ->
+                                    FilterChip(
+                                        selected = model.trim() == candidate,
+                                        onClick = { model = candidate },
+                                        label = { Text(candidate) },
+                                        shape = AppShapes.pill
+                                    )
+                                }
+                            }
+                            if (uiState.fetchedModels.isEmpty() && model.trim().isNotBlank() && preset.models.isNotEmpty() && model.trim() !in preset.models) {
+                                Text(
+                                    "当前模型名不在常见列表中，若对话报 HTTP 400，请点击下方“获取模型列表”选择服务端真正支持的模型。",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                        FilledTonalButton(
+                            onClick = { vm.fetchModels(baseUrl, apiKeyInput) },
+                            enabled = !uiState.fetchingModels && baseUrl.isNotBlank(),
+                            shape = AppShapes.pill,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (uiState.fetchingModels) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            Text(if (uiState.fetchingModels) "正在获取模型列表…" else "获取模型列表（/models）")
+                        }
+                        if (uiState.modelMessage.isNotBlank()) {
+                            Surface(
+                                shape = AppShapes.chip,
+                                color = if (uiState.modelSuccess) MaterialTheme.colorScheme.secondaryContainer
+                                else MaterialTheme.colorScheme.errorContainer,
+                                contentColor = if (uiState.modelSuccess) MaterialTheme.colorScheme.onSecondaryContainer
+                                else MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        if (uiState.modelSuccess) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(uiState.modelMessage, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
                         OutlinedTextField(
                             value = apiKeyInput,
                             onValueChange = { apiKeyInput = it },
-                            label = { Text("API key") },
+                            label = { Text("API Key") },
                             placeholder = {
                                 Text(
-                                    if (settings.hasApiKey) "Saved ${settings.maskedApiKey} — leave blank to keep"
-                                    else "sk-… (stored encrypted)"
+                                    when {
+                                        settings.hasApiKey -> "已保存 ${settings.maskedApiKey}，留空表示不修改"
+                                        preset.requiresApiKey -> "sk-…（将加密保存）"
+                                        else -> "本地服务可留空"
+                                    }
                                 )
                             },
                             visualTransformation = PasswordVisualTransformation(),
@@ -219,7 +318,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                         OutlinedTextField(
                             value = systemPrompt,
                             onValueChange = { systemPrompt = it },
-                            label = { Text("System prompt") },
+                            label = { Text("系统提示词") },
                             minLines = 3,
                             maxLines = 6,
                             shape = AppShapes.field,
@@ -236,7 +335,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                                 },
                                 shape = AppShapes.pill,
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Save") }
+                            ) { Text("保存") }
                             FilledTonalButton(
                                 onClick = { vm.testConnection(baseUrl, apiKeyInput) },
                                 enabled = !uiState.testing,
@@ -247,7 +346,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                     Spacer(Modifier.width(8.dp))
                                 }
-                                Text(if (uiState.testing) "Testing…" else "Test connection")
+                                Text(if (uiState.testing) "测试中…" else "测试连接")
                             }
                         }
                         uiState.testSuccess?.let { success ->
@@ -275,19 +374,21 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                         }
                         if (settings.hasApiKey) {
                             TextButton(onClick = { vm.clearApiKey() }, shape = AppShapes.pill) {
-                                Text("Remove saved key", color = MaterialTheme.colorScheme.error)
+                                Text("移除已保存的密钥", color = MaterialTheme.colorScheme.error)
                             }
                         }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.Top) {
                             Icon(
                                 Icons.Rounded.Shield,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(16.dp)
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                "Keys are encrypted with Android Keystore (AES-GCM) and never written to logs.",
+                                "密钥使用 Android Keystore（AES-GCM）加密，仅保存在本机，不会写入日志。",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -296,7 +397,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                 }
             }
 
-            item(key = "search_header") { SectionHeader("Web search provider") }
+            item(key = "search_header") { SectionHeader("联网搜索服务") }
             item(key = "search_card") {
                 ExpressiveCard(shape = AppShapes.card) {
                     Column(
@@ -306,7 +407,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
-                            Text("Your own search API", style = MaterialTheme.typography.titleMedium)
+                            Text("使用你自己的搜索 API", style = MaterialTheme.typography.titleMedium)
                         }
                         Row(
                             modifier = Modifier
@@ -327,8 +428,8 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                             OutlinedTextField(
                                 value = searchBaseUrl,
                                 onValueChange = { searchBaseUrl = it },
-                                label = { Text("Custom endpoint URL") },
-                                supportingText = { Text("Use {query} placeholder or ?q= will be appended") },
+                                label = { Text("自定义搜索接口 URL") },
+                                supportingText = { Text("支持 {query} 占位符；否则自动追加 ?q= 参数") },
                                 singleLine = true,
                                 shape = AppShapes.field,
                                 modifier = Modifier.fillMaxWidth()
@@ -337,11 +438,11 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                         OutlinedTextField(
                             value = searchKeyInput,
                             onValueChange = { searchKeyInput = it },
-                            label = { Text("Search API key") },
+                            label = { Text("搜索 API Key") },
                             placeholder = {
                                 Text(
-                                    if (settings.hasSearchApiKey) "Saved — leave blank to keep"
-                                    else "Stored encrypted"
+                                    if (settings.hasSearchApiKey) "已保存，留空表示不修改"
+                                    else "将加密保存"
                                 )
                             },
                             visualTransformation = PasswordVisualTransformation(),
@@ -357,20 +458,20 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                                 },
                                 shape = AppShapes.pill,
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Save search") }
+                            ) { Text("保存搜索配置") }
                             if (settings.hasSearchApiKey) {
                                 OutlinedButton(
                                     onClick = { vm.clearSearchKey() },
                                     shape = AppShapes.pill,
                                     modifier = Modifier.weight(1f)
-                                ) { Text("Remove key") }
+                                ) { Text("移除密钥") }
                             }
                         }
                     }
                 }
             }
 
-            item(key = "proactive_header") { SectionHeader("Notifications & background") }
+            item(key = "proactive_header") { SectionHeader("通知与后台运行") }
             item(key = "proactive_card") {
                 ExpressiveCard(shape = AppShapes.card) {
                     Column(
@@ -380,13 +481,13 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             StatusPill(
                                 active = notificationsEnabled,
-                                activeText = "Notifications allowed",
-                                inactiveText = "Notifications blocked"
+                                activeText = "通知已开启",
+                                inactiveText = "通知被屏蔽"
                             )
                             StatusPill(
                                 active = exactAlarmsAllowed,
-                                activeText = "Exact alarms allowed",
-                                inactiveText = "Exact alarms off"
+                                activeText = "精确闹钟可用",
+                                inactiveText = "精确闹钟未开启"
                             )
                         }
                         if (!notificationsEnabled) {
@@ -407,7 +508,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                             ) {
                                 Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Enable notifications")
+                                Text("开启通知权限")
                             }
                         }
                         if (!exactAlarmsAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -426,7 +527,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                             ) {
                                 Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Allow exact alarms")
+                                Text("允许精确闹钟")
                             }
                         }
                         FilledTonalButton(
@@ -439,12 +540,11 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                         ) {
                             Icon(Icons.Rounded.BatteryChargingFull, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("Battery optimization settings")
+                            Text("电池优化设置")
                         }
                         Text(
-                            "Reminders use AlarmManager (exact when permitted, otherwise inexact) and are " +
-                                "restored after reboot. Periodic checks for reminders, calendar and email run " +
-                                "through WorkManager with retry and result logging.",
+                            "提醒使用 AlarmManager（有权限时精确触发，否则降级为非精确），开机后自动恢复。" +
+                                "提醒补漏、日历与邮箱的周期检查由 WorkManager 执行，支持失败重试并记录结果。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -452,40 +552,40 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                 }
             }
 
-            item(key = "data_header") { SectionHeader("Local data") }
+            item(key = "data_header") { SectionHeader("本地数据") }
             item(key = "data_card") {
                 ExpressiveCard(shape = AppShapes.card) {
                     Column(Modifier.padding(18.dp)) {
-                        InfoRow("Chat history", "Stored in local Room DB")
-                        InfoRow("Reminders", "Stored locally + AlarmManager")
-                        InfoRow("Calendar", "Device Calendar Provider")
-                        InfoRow("Backend server", "None required")
+                        InfoRow("聊天记录", "保存在本机 Room 数据库")
+                        InfoRow("提醒任务", "本机存储 + AlarmManager")
+                        InfoRow("日历", "系统日历 Provider")
+                        InfoRow("后端服务器", "无需开发者服务器")
                         Spacer(Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             OutlinedButton(
                                 onClick = { showClearHistory = true },
                                 shape = AppShapes.pill,
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Clear chats") }
+                            ) { Text("清空聊天") }
                             OutlinedButton(
                                 onClick = { showClearTasks = true },
                                 shape = AppShapes.pill,
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Clear tasks") }
+                            ) { Text("清空任务") }
                         }
                     }
                 }
             }
 
-            item(key = "about_header") { SectionHeader("About") }
+            item(key = "about_header") { SectionHeader("关于") }
             item(key = "about_card") {
                 ExpressiveCard(shape = AppShapes.card) {
                     Column(Modifier.padding(18.dp)) {
-                        Text("Pulse Assistant 1.0.0", style = MaterialTheme.typography.titleMedium)
+                        Text("Pulse 助理 1.0.0", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Open-source, local-first Android AI assistant. Native Kotlin + Jetpack Compose (Material 3 Expressive). " +
-                                "Email provider is an interface-only integration in this build.",
+                            "开源、本地优先的 Android AI 个人助理。原生 Kotlin + Jetpack Compose（Material 3 Expressive）。" +
+                                "邮箱模块在当前版本仅提供接口，尚未接入 Gmail / IMAP。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -511,9 +611,9 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
 
     if (showClearHistory) {
         ConfirmDialog(
-            title = "Clear chat history?",
-            message = "All conversations, messages and pending confirmations will be deleted from this device.",
-            confirmLabel = "Clear chats",
+            title = "清空聊天记录？",
+            message = "所有会话、消息以及待确认操作都会从本机删除。",
+            confirmLabel = "清空聊天",
             destructive = true,
             onConfirm = {
                 vm.clearChatHistory()
@@ -525,9 +625,9 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
 
     if (showClearTasks) {
         ConfirmDialog(
-            title = "Clear local tasks?",
-            message = "All reminders and their alarms will be cancelled and deleted, along with background worker logs.",
-            confirmLabel = "Clear tasks",
+            title = "清空本地任务？",
+            message = "所有提醒及其闹钟都会被取消并删除，同时清空后台任务日志。",
+            confirmLabel = "清空任务",
             destructive = true,
             onConfirm = {
                 vm.clearLocalTasks()

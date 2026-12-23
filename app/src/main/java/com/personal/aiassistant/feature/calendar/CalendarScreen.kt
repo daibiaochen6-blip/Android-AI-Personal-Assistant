@@ -30,9 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Event
@@ -43,10 +40,8 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.TimerOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -169,15 +164,15 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("Calendar", style = MaterialTheme.typography.displayMedium)
+                        Text("日历", style = MaterialTheme.typography.displayMedium)
                         Text(
-                            "Device calendar · ${ZoneId.systemDefault().id}",
+                            "设备日历 · 时区 ${ZoneId.systemDefault().id}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     IconBubble(
-                        icon = Icons.Rounded.CalendarMonth,
+                        icon = Icons.Rounded.Event,
                         size = 52,
                         tint = MaterialTheme.colorScheme.onPrimary,
                         container = MaterialTheme.colorScheme.primary
@@ -193,24 +188,24 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             IconBubble(
-                                icon = Icons.Rounded.CalendarMonth,
+                                icon = Icons.Rounded.Event,
                                 size = 60,
                                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 container = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
                             )
                             Spacer(Modifier.height(14.dp))
                             Text(
-                                "Bring your calendar in",
+                                "接入你的日历",
                                 style = MaterialTheme.typography.headlineSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "Pulse reads and writes events through Android's Calendar Provider. " +
-                                    "Everything stays on this device. The assistant can view today's agenda " +
-                                    "and propose events, which always need your confirmation.",
+                                "Pulse 通过 Android 系统日历（Calendar Provider）读取和写入日程，数据只保存在本机。" +
+                                    "助理可以查看今日安排并提议新建日程，写入前一定会征求你的确认。",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
                             )
                             Spacer(Modifier.height(16.dp))
                             Button(
@@ -226,7 +221,7 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
                             ) {
                                 Icon(Icons.Rounded.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
-                                Text("Grant calendar access")
+                                Text("授予日历权限")
                             }
                         }
                     }
@@ -246,9 +241,9 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
                                 Icon(Icons.Rounded.NotificationsOff, contentDescription = null)
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text("Notifications are blocked", style = MaterialTheme.typography.titleMedium)
+                                    Text("通知权限未开启", style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        "Reminders will fire but Android won't show them.",
+                                        "提醒仍会触发，但系统不会显示通知。",
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
@@ -263,7 +258,7 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
                                             )
                                         }
                                     }
-                                }) { Text("Enable") }
+                                }) { Text("开启") }
                             }
                         }
                     }
@@ -282,9 +277,9 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
                                 Icon(Icons.Rounded.TimerOff, contentDescription = null)
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text("Exact alarms are off", style = MaterialTheme.typography.titleMedium)
+                                    Text("精确闹钟未开启", style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        "Reminders fall back to inexact alarms and may be delayed by Doze.",
+                                        "提醒会降级为非精确闹钟，可能被系统省电策略延迟。",
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
@@ -299,7 +294,7 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
                                             )
                                         }
                                     }
-                                }) { Text("Allow") }
+                                }) { Text("允许") }
                             }
                         }
                     }
@@ -355,12 +350,6 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
                                     }
                                     Spacer(Modifier.height(4.dp))
                                     if (hasEvents) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(5.dp)
-                                                .clip(CircleShape)
-                                                .padding(0.dp)
-                                        ) {}
                                         Text(
                                             "•",
                                             style = MaterialTheme.typography.labelSmall,
@@ -376,11 +365,10 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
                 }
 
                 item(key = "day_header") {
-                    val label = if (vm.selectedDate == LocalDate.now()) "Today"
-                    else Formatters.longDate(vm.selectedDate)
+                    val label = if (vm.selectedDate == LocalDate.now()) "今天" else Formatters.longDate(vm.selectedDate)
                     SectionHeader(
                         title = label,
-                        actionLabel = "Add event",
+                        actionLabel = "新建日程",
                         onAction = { showEventSheet = true }
                     )
                 }
@@ -390,8 +378,8 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
                     item(key = "day_empty") {
                         EmptyState(
                             icon = Icons.Rounded.Event,
-                            title = "Nothing scheduled",
-                            body = "Tap \"Add event\" or ask the assistant: \"Book lunch with Sam tomorrow at 12:30\"."
+                            title = "这一天没有日程",
+                            body = "点击“新建日程”，或直接对助理说：“明天中午 12:30 帮我约和 Sam 吃午饭”。"
                         )
                     }
                 } else {
@@ -406,8 +394,8 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
 
             item(key = "reminders_header") {
                 SectionHeader(
-                    title = "Reminders",
-                    actionLabel = "Add reminder",
+                    title = "提醒",
+                    actionLabel = "新建提醒",
                     onAction = { showReminderSheet = true }
                 )
             }
@@ -416,8 +404,8 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
                 item(key = "reminders_empty") {
                     EmptyState(
                         icon = Icons.Rounded.NotificationsActive,
-                        title = "No reminders yet",
-                        body = "Reminders use AlarmManager and send a system notification even when the app is closed."
+                        title = "还没有提醒",
+                        body = "提醒通过 AlarmManager 调度，即使应用已关闭也会发送系统通知。"
                     )
                 }
             } else {
@@ -488,12 +476,12 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
     }
 
     eventDraft?.let { draft ->
-        val conflictText = if (draft.conflicts.isEmpty()) "No conflicts found."
-        else "⚠ Overlaps with: " + draft.conflicts.joinToString(", ") { it.title }
+        val conflictText = if (draft.conflicts.isEmpty()) "未发现时间冲突。"
+        else "⚠ 与以下日程重叠：" + draft.conflicts.joinToString("、") { it.title }
         AlertDialog(
             onDismissRequest = { eventDraft = null },
             shape = AppShapes.card,
-            title = { Text("Add this event?", style = MaterialTheme.typography.headlineSmall) },
+            title = { Text("确认添加日程？", style = MaterialTheme.typography.headlineSmall) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(draft.title, style = MaterialTheme.typography.titleMedium)
@@ -502,10 +490,10 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
                         style = MaterialTheme.typography.bodyMedium
                     )
                     if (draft.location.isNotBlank()) {
-                        Text("Location: ${draft.location}", style = MaterialTheme.typography.bodyMedium)
+                        Text("地点：${draft.location}", style = MaterialTheme.typography.bodyMedium)
                     }
                     if (draft.description.isNotBlank()) {
-                        Text("Notes: ${draft.description}", style = MaterialTheme.typography.bodyMedium)
+                        Text("备注：${draft.description}", style = MaterialTheme.typography.bodyMedium)
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -531,19 +519,19 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
                         )
                     },
                     shape = AppShapes.pill
-                ) { Text("Add to calendar") }
+                ) { Text("添加到日历") }
             },
             dismissButton = {
-                TextButton(onClick = { eventDraft = null }, shape = AppShapes.pill) { Text("Cancel") }
+                TextButton(onClick = { eventDraft = null }, shape = AppShapes.pill) { Text("取消") }
             }
         )
     }
 
     deleteEventTarget?.let { target ->
         ConfirmDialog(
-            title = "Delete event?",
-            message = "\"${target.title}\" will be removed from your device calendar.",
-            confirmLabel = "Delete",
+            title = "删除日程？",
+            message = "“${target.title}”将从设备日历中删除。",
+            confirmLabel = "删除",
             destructive = true,
             onConfirm = {
                 vm.deleteEvent(target.id)
@@ -555,9 +543,9 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
 
     deleteReminderTarget?.let { target ->
         ConfirmDialog(
-            title = "Delete reminder?",
-            message = "\"${target.title}\" and its scheduled alarms will be removed.",
-            confirmLabel = "Delete",
+            title = "删除提醒？",
+            message = "“${target.title}”及其已安排的闹钟都会被删除。",
+            confirmLabel = "删除",
             destructive = true,
             onConfirm = {
                 vm.deleteReminder(target.id)
@@ -580,7 +568,7 @@ private fun EventCard(event: CalendarEvent, onDelete: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    if (event.allDay) "All day" else Formatters.time(event.startMillis),
+                    if (event.allDay) "全天" else Formatters.time(event.startMillis),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -622,7 +610,7 @@ private fun EventCard(event: CalendarEvent, onDelete: () -> Unit) {
             IconButton(onClick = onDelete) {
                 Icon(
                     Icons.Rounded.DeleteOutline,
-                    contentDescription = "Delete event",
+                    contentDescription = "删除日程",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -641,6 +629,12 @@ private fun ReminderCard(
     else MaterialTheme.colorScheme.surfaceContainer
     val content = if (active) MaterialTheme.colorScheme.onSurface
     else MaterialTheme.colorScheme.onSurfaceVariant
+    val repeatLabel = when (reminder.repeatRule) {
+        ReminderRepeat.DAILY -> "每天"
+        ReminderRepeat.WEEKLY -> "每周"
+        ReminderRepeat.MONTHLY -> "每月"
+        else -> "单次"
+    }
     ExpressiveCard(shape = AppShapes.cardSmall, containerColor = container, contentColor = content) {
         Row(
             modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
@@ -671,18 +665,19 @@ private fun ReminderCard(
                 Spacer(Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (reminder.repeatRule != ReminderRepeat.NONE) {
-                        PillBadge(reminder.repeatRule.lowercase())
+                        PillBadge(repeatLabel)
                     }
                     if (reminder.source == "ai") {
                         PillBadge(
-                            text = "from assistant",
+                            text = "助理创建",
                             containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                             contentColor = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                     }
                     if (!active) {
+                        val statusLabel = if (reminder.status == ReminderStatus.COMPLETED) "已完成" else "已取消"
                         PillBadge(
-                            text = reminder.status.lowercase(),
+                            text = statusLabel,
                             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -691,11 +686,11 @@ private fun ReminderCard(
             }
             if (active) {
                 IconButton(onClick = onComplete) {
-                    Icon(Icons.Rounded.Check, contentDescription = "Complete reminder", tint = MaterialTheme.colorScheme.secondary)
+                    Icon(Icons.Rounded.Check, contentDescription = "完成提醒", tint = MaterialTheme.colorScheme.secondary)
                 }
             }
             IconButton(onClick = onDelete) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete reminder", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "删除提醒", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -724,11 +719,11 @@ private fun EventForm(
             .imePadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("New event · ${Formatters.date(date)}", style = MaterialTheme.typography.headlineSmall)
+        Text("新建日程 · ${Formatters.date(date)}", style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(
             value = title,
             onValueChange = { title = it },
-            label = { Text("Title") },
+            label = { Text("标题") },
             singleLine = true,
             shape = AppShapes.field,
             modifier = Modifier.fillMaxWidth()
@@ -737,7 +732,7 @@ private fun EventForm(
             OutlinedTextField(
                 value = startText,
                 onValueChange = { startText = it },
-                label = { Text("Start (HH:mm)") },
+                label = { Text("开始（HH:mm）") },
                 singleLine = true,
                 shape = AppShapes.field,
                 modifier = Modifier.weight(1f)
@@ -745,7 +740,7 @@ private fun EventForm(
             OutlinedTextField(
                 value = endText,
                 onValueChange = { endText = it },
-                label = { Text("End (HH:mm)") },
+                label = { Text("结束（HH:mm）") },
                 singleLine = true,
                 shape = AppShapes.field,
                 modifier = Modifier.weight(1f)
@@ -754,7 +749,7 @@ private fun EventForm(
         OutlinedTextField(
             value = location,
             onValueChange = { location = it },
-            label = { Text("Location (optional)") },
+            label = { Text("地点（可选）") },
             singleLine = true,
             shape = AppShapes.field,
             modifier = Modifier.fillMaxWidth()
@@ -762,7 +757,7 @@ private fun EventForm(
         OutlinedTextField(
             value = description,
             onValueChange = { description = it },
-            label = { Text("Notes (optional)") },
+            label = { Text("备注（可选）") },
             shape = AppShapes.field,
             modifier = Modifier.fillMaxWidth()
         )
@@ -771,16 +766,16 @@ private fun EventForm(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = onCancel, shape = AppShapes.pill, modifier = Modifier.weight(1f)) {
-                Text("Cancel")
+                Text("取消")
             }
             Button(
                 onClick = {
                     val start = parseTimeOrNull(startText)
                     val end = parseTimeOrNull(endText)
                     when {
-                        title.isBlank() -> error = "Please enter a title."
-                        start == null || end == null -> error = "Use 24-hour HH:mm format, e.g. 09:30."
-                        !end.isAfter(start) -> error = "End time must be after start time."
+                        title.isBlank() -> error = "请输入标题。"
+                        start == null || end == null -> error = "请使用 24 小时制 HH:mm，例如 09:30。"
+                        !end.isAfter(start) -> error = "结束时间必须晚于开始时间。"
                         else -> {
                             error = null
                             onReview(title.trim(), location.trim(), description.trim(), start, end)
@@ -790,7 +785,7 @@ private fun EventForm(
                 shape = AppShapes.pill,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Review & confirm")
+                Text("预览并确认")
             }
         }
     }
@@ -819,11 +814,11 @@ private fun ReminderForm(
             .imePadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("New reminder", style = MaterialTheme.typography.headlineSmall)
+        Text("新建提醒", style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(
             value = title,
             onValueChange = { title = it },
-            label = { Text("What should I remind you about?") },
+            label = { Text("要提醒什么？") },
             singleLine = true,
             shape = AppShapes.field,
             modifier = Modifier.fillMaxWidth()
@@ -831,7 +826,7 @@ private fun ReminderForm(
         OutlinedTextField(
             value = notes,
             onValueChange = { notes = it },
-            label = { Text("Notes (optional)") },
+            label = { Text("备注（可选）") },
             shape = AppShapes.field,
             modifier = Modifier.fillMaxWidth()
         )
@@ -839,7 +834,7 @@ private fun ReminderForm(
             OutlinedTextField(
                 value = dateText,
                 onValueChange = { dateText = it },
-                label = { Text("Date (YYYY-MM-DD)") },
+                label = { Text("日期（YYYY-MM-DD）") },
                 singleLine = true,
                 shape = AppShapes.field,
                 modifier = Modifier.weight(1.2f)
@@ -847,13 +842,13 @@ private fun ReminderForm(
             OutlinedTextField(
                 value = timeText,
                 onValueChange = { timeText = it },
-                label = { Text("Time (HH:mm)") },
+                label = { Text("时间（HH:mm）") },
                 singleLine = true,
                 shape = AppShapes.field,
                 modifier = Modifier.weight(1f)
             )
         }
-        Text("Repeat", style = MaterialTheme.typography.labelLarge)
+        Text("重复", style = MaterialTheme.typography.labelLarge)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -861,10 +856,17 @@ private fun ReminderForm(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ReminderRepeat.all.forEach { rule ->
+                val label = when (rule) {
+                    ReminderRepeat.NONE -> "不重复"
+                    ReminderRepeat.DAILY -> "每天"
+                    ReminderRepeat.WEEKLY -> "每周"
+                    ReminderRepeat.MONTHLY -> "每月"
+                    else -> rule
+                }
                 FilterChip(
                     selected = repeat == rule,
                     onClick = { repeat = rule },
-                    label = { Text(rule.lowercase()) },
+                    label = { Text(label) },
                     shape = AppShapes.pill
                 )
             }
@@ -874,7 +876,7 @@ private fun ReminderForm(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = onCancel, shape = AppShapes.pill, modifier = Modifier.weight(1f)) {
-                Text("Cancel")
+                Text("取消")
             }
             Button(
                 onClick = {
@@ -882,11 +884,11 @@ private fun ReminderForm(
                     val time = parseTimeOrNull(timeText)
                     val zone = ZoneId.systemDefault()
                     when {
-                        title.isBlank() -> error = "Please enter a reminder title."
-                        date == null -> error = "Use YYYY-MM-DD for the date."
-                        time == null -> error = "Use 24-hour HH:mm for the time."
+                        title.isBlank() -> error = "请输入提醒标题。"
+                        date == null -> error = "日期格式应为 YYYY-MM-DD。"
+                        time == null -> error = "时间格式应为 24 小时制 HH:mm。"
                         LocalDateTime.of(date, time).atZone(zone).toInstant().toEpochMilli() <= System.currentTimeMillis() ->
-                            error = "Pick a time in the future."
+                            error = "请选择未来的时间。"
                         else -> {
                             error = null
                             onSubmit(title.trim(), notes.trim(), date, time, repeat)
@@ -896,7 +898,7 @@ private fun ReminderForm(
                 shape = AppShapes.pill,
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Create reminder")
+                Text("创建提醒")
             }
         }
     }

@@ -59,11 +59,11 @@ class ReminderCheckWorker(
             }
             logRun(
                 app, WORK_NAME, startedAt, true,
-                "Checked ${due.size} due reminder(s), delivered $notified notification(s)."
+                "检查了 ${due.size} 个到期提醒，补发 $notified 条通知。"
             )
             Result.success()
         } catch (e: Exception) {
-            logRun(app, WORK_NAME, startedAt, false, e.message ?: "Unknown error")
+            logRun(app, WORK_NAME, startedAt, false, e.message ?: "未知错误")
             if (runAttemptCount < 3) Result.retry() else Result.failure()
         }
     }
@@ -88,7 +88,7 @@ class CalendarCheckWorker(
         return try {
             val calendar = app.container.calendarRepository
             if (!calendar.hasReadPermission()) {
-                logRun(app, WORK_NAME, startedAt, true, "Calendar permission not granted; skipped.")
+                logRun(app, WORK_NAME, startedAt, true, "未授予日历权限，已跳过。")
                 return Result.success()
             }
             val now = startedAt
@@ -113,11 +113,11 @@ class CalendarCheckWorker(
             prefs.edit().putStringSet(KEY_CALENDAR_NOTIFIED, trimmed).apply()
             logRun(
                 app, WORK_NAME, startedAt, true,
-                "Upcoming events: ${events.size}, new alerts: $notified."
+                "即将开始的日程：${events.size} 个，新发送提醒：$notified 条。"
             )
             Result.success()
         } catch (e: Exception) {
-            logRun(app, WORK_NAME, startedAt, false, e.message ?: "Unknown error")
+            logRun(app, WORK_NAME, startedAt, false, e.message ?: "未知错误")
             if (runAttemptCount < 3) Result.retry() else Result.failure()
         }
     }
@@ -144,15 +144,15 @@ class EmailCheckWorker(
         return try {
             val email = app.container.emailRepository
             val message = if (!email.isConfigured()) {
-                "Email provider not connected; check skipped."
+                "邮箱服务商未连接，已跳过检查。"
             } else {
                 val unread = email.listUnread(20)
-                "Email provider (${email.providerName}) reachable; unread: ${unread.size}."
+                "邮箱服务商（${email.providerName}）可用，未读邮件 ${unread.size} 封。"
             }
             logRun(app, WORK_NAME, startedAt, true, message)
             Result.success()
         } catch (e: Exception) {
-            logRun(app, WORK_NAME, startedAt, false, e.message ?: "Unknown error")
+            logRun(app, WORK_NAME, startedAt, false, e.message ?: "未知错误")
             if (runAttemptCount < 3) Result.retry() else Result.failure()
         }
     }

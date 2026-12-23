@@ -6,15 +6,16 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 object TimeUtil {
-    private val displayFormatter = DateTimeFormatter.ofPattern("EEE, MMM d 'at' HH:mm")
+    private val displayFormatter = DateTimeFormatter.ofPattern("M月d日 EEE HH:mm", Locale.CHINA)
 
     fun parseUserTime(iso: String?, epochMs: Long?): Long {
         if (epochMs != null) return epochMs
         val raw = iso?.trim().orEmpty()
         require(raw.isNotEmpty()) {
-            "Provide 'time_iso' (local ISO-8601 such as 2026-12-24T09:00:00) or 'epoch_ms'."
+            "请提供 'time_iso'（本地 ISO-8601，如 2026-12-24T09:00:00）或 'epoch_ms'。"
         }
         return runCatching {
             LocalDateTime.parse(raw).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -25,15 +26,15 @@ object TimeUtil {
                 LocalDate.parse(raw).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
             }.getOrNull()
             ?: throw IllegalArgumentException(
-                "Invalid time '$raw'. Use ISO-8601 local time like 2026-12-24T09:00:00."
+                "无效时间 '$raw'，请使用 ISO-8601 本地时间，例如 2026-12-24T09:00:00。"
             )
     }
 
     fun parseDate(raw: String?): LocalDate {
         val text = raw?.trim().orEmpty()
-        require(text.isNotEmpty()) { "Missing date (YYYY-MM-DD)." }
+        require(text.isNotEmpty()) { "缺少日期参数（YYYY-MM-DD）。" }
         return runCatching { LocalDate.parse(text) }.getOrElse {
-            throw IllegalArgumentException("Invalid date '$text'. Use YYYY-MM-DD.")
+            throw IllegalArgumentException("无效日期 '$text'，请使用 YYYY-MM-DD 格式。")
         }
     }
 

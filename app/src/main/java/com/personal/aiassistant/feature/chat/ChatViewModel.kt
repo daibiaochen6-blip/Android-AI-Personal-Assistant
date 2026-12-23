@@ -77,7 +77,7 @@ class ChatViewModel(
                     engine.recordCancelled(conversationId, _uiState.value.streamingText)
                 }
             } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message ?: "Unexpected error") }
+                _uiState.update { it.copy(error = e.message ?: "发生未知错误") }
             } finally {
                 _uiState.update { it.copy(isGenerating = false, streamingText = "", activities = emptyList()) }
             }
@@ -95,7 +95,7 @@ class ChatViewModel(
                     engine.recordCancelled(conversationId, _uiState.value.streamingText)
                 }
             } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message ?: "Unexpected error") }
+                _uiState.update { it.copy(error = e.message ?: "发生未知错误") }
             } finally {
                 _uiState.update { it.copy(isGenerating = false, streamingText = "", activities = emptyList()) }
             }
@@ -113,7 +113,7 @@ class ChatViewModel(
                     engine.recordCancelled(conversationId, _uiState.value.streamingText)
                 }
             } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message ?: "Unexpected error") }
+                _uiState.update { it.copy(error = e.message ?: "发生未知错误") }
             } finally {
                 _uiState.update { it.copy(isGenerating = false, streamingText = "", activities = emptyList()) }
             }

@@ -29,7 +29,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.personal.aiassistant.feature.calendar.CalendarScreen
-import com.personal.aiassistant.feature.chat.AssistantScreen
+import com.personal.aiassistant.feature.chat.ChatHomeScreen
 import com.personal.aiassistant.feature.chat.ChatRoute
 import com.personal.aiassistant.feature.inbox.InboxScreen
 import com.personal.aiassistant.feature.settings.SettingsScreen
@@ -48,11 +48,11 @@ private val topLevelRoutes = setOf(
 private data class BottomItem(val route: String, val label: String, val icon: ImageVector)
 
 private val bottomItems = listOf(
-    BottomItem(ROUTE_ASSISTANT, "Assistant", Icons.Rounded.AutoAwesome),
-    BottomItem(ROUTE_CALENDAR, "Calendar", Icons.Rounded.CalendarMonth),
-    BottomItem(ROUTE_INBOX, "Inbox", Icons.Rounded.Mail),
-    BottomItem(ROUTE_TOOLS, "Tools", Icons.Rounded.Build),
-    BottomItem(ROUTE_SETTINGS, "Settings", Icons.Rounded.Settings)
+    BottomItem(ROUTE_ASSISTANT, "对话", Icons.Rounded.AutoAwesome),
+    BottomItem(ROUTE_CALENDAR, "日历", Icons.Rounded.CalendarMonth),
+    BottomItem(ROUTE_INBOX, "邮箱", Icons.Rounded.Mail),
+    BottomItem(ROUTE_TOOLS, "工具", Icons.Rounded.Build),
+    BottomItem(ROUTE_SETTINGS, "设置", Icons.Rounded.Settings)
 )
 
 private fun chatDestination(conversationId: Long, prompt: String): String =
@@ -106,11 +106,7 @@ fun AssistantApp(
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(ROUTE_ASSISTANT) {
-                AssistantScreen(
-                    onOpenChat = { id, prompt ->
-                        navController.navigate(chatDestination(id, prompt))
-                    },
-                    onOpenCalendar = { navigateTop(ROUTE_CALENDAR) },
+                ChatHomeScreen(
                     onOpenSettings = { navigateTop(ROUTE_SETTINGS) }
                 )
             }

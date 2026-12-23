@@ -82,7 +82,7 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
             val end = CalendarRepository.endOfDayMillis(weekStart.plusDays(6))
             weekEvents = runCatching { calendarRepository.queryEvents(start, end) }
                 .getOrElse { e ->
-                    message = e.message ?: "Could not read calendar."
+                    message = e.message ?: "读取日历失败。"
                     emptyList()
                 }
         }
@@ -107,11 +107,11 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 calendarRepository.createEvent(title, startMillis, endMillis, location, description)
-                message = "Event \"$title\" created in your calendar."
+                message = "已在日历中创建日程“$title”。"
                 loadWeek()
                 onDone()
             } catch (e: Exception) {
-                message = e.message ?: "Could not create event."
+                message = e.message ?: "创建日程失败。"
             }
         }
     }
@@ -120,10 +120,10 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             try {
                 val deleted = calendarRepository.deleteEvent(eventId)
-                message = if (deleted) "Event deleted." else "Event was not deleted."
+                message = if (deleted) "日程已删除。" else "日程未被删除。"
                 loadWeek()
             } catch (e: Exception) {
-                message = e.message ?: "Could not delete event."
+                message = e.message ?: "删除日程失败。"
             }
         }
     }
@@ -138,9 +138,9 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
                     repeatRule = repeat,
                     source = "user"
                 )
-                message = "Reminder \"${created.title}\" scheduled for ${com.personal.aiassistant.ui.util.Formatters.dateTime(created.nextTriggerAt)}."
+                message = "提醒“${created.title}”已安排在 ${com.personal.aiassistant.ui.util.Formatters.dateTime(created.nextTriggerAt)}。"
             } catch (e: Exception) {
-                message = e.message ?: "Could not create reminder."
+                message = e.message ?: "创建提醒失败。"
             }
         }
     }
@@ -148,14 +148,14 @@ class CalendarViewModel(application: Application) : AndroidViewModel(application
     fun completeReminder(id: Long) {
         viewModelScope.launch {
             reminderRepository.complete(id)
-            message = "Reminder completed."
+            message = "提醒已完成。"
         }
     }
 
     fun deleteReminder(id: Long) {
         viewModelScope.launch {
             reminderRepository.delete(id)
-            message = "Reminder deleted."
+            message = "提醒已删除。"
         }
     }
 

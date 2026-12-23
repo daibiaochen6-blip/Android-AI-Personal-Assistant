@@ -61,7 +61,7 @@ class AgentEngine(
         onEvent: suspend (AgentEvent) -> Unit
     ) {
         val action = approvalManager.executeApproved(actionId, toolContext, toolRegistry) ?: run {
-            val message = "Pending action #$actionId no longer exists."
+            val message = "待确认操作 #$actionId 已不存在。"
             chatRepository.addMessage(
                 MessageEntity(conversationId = conversationId, role = "assistant", content = message, status = "error")
             )
@@ -69,9 +69,9 @@ class AgentEngine(
             onEvent(AgentEvent.Done)
             return
         }
-        onEvent(AgentEvent.ToolStarted(action.toolName, true, "Executing approved action"))
+        onEvent(AgentEvent.ToolStarted(action.toolName, true, "正在执行已确认的操作"))
         val success = action.resultSuccess == true
-        val content = action.resultJson ?: if (success) "Action completed." else "Action failed."
+        val content = action.resultJson ?: if (success) "操作已完成。" else "操作失败。"
         saveToolResult(conversationId, action.toolCallId, action.toolName, content, success)
         onEvent(AgentEvent.ToolFinished(action.toolName, success, content.take(240)))
         if (approvalManager.hasPending(conversationId)) {
@@ -87,7 +87,7 @@ class AgentEngine(
         onEvent: suspend (AgentEvent) -> Unit
     ) {
         val action = approvalManager.reject(actionId) ?: run {
-            val message = "Pending action #$actionId no longer exists."
+            val message = "待确认操作 #$actionId 已不存在。"
             chatRepository.addMessage(
                 MessageEntity(conversationId = conversationId, role = "assistant", content = message, status = "error")
             )
@@ -95,9 +95,9 @@ class AgentEngine(
             onEvent(AgentEvent.Done)
             return
         }
-        val content = action.resultJson ?: "The user declined this action. It was NOT executed."
+        val content = action.resultJson ?: "用户拒绝执行此操作，未进行任何更改。"
         saveToolResult(conversationId, action.toolCallId, action.toolName, content, success = false)
-        onEvent(AgentEvent.ToolFinished(action.toolName, false, "Declined by user"))
+        onEvent(AgentEvent.ToolFinished(action.toolName, false, "已被用户取消"))
         if (approvalManager.hasPending(conversationId)) {
             onEvent(AgentEvent.Done)
         } else {
@@ -163,7 +163,7 @@ class AgentEngine(
                     }
                     is ChatStreamEvent.ToolCallProgress -> {
                         val requiresConfirmation = toolRegistry.get(event.name)?.requiresConfirmation ?: true
-                        onEvent(AgentEvent.ToolStarted(event.name, requiresConfirmation, "Preparing tool call"))
+                        onEvent(AgentEvent.ToolStarted(event.name, requiresConfirmation, "正在准备工具调用"))
                     }
                     is ChatStreamEvent.Completed -> {
                         toolCalls = event.toolCalls
@@ -232,7 +232,7 @@ class AgentEngine(
             for (call in toolCalls) {
                 val tool = toolRegistry.get(call.name)
                 if (tool == null) {
-                    val result = ToolResult.error("Unknown tool: ${call.name}")
+                    val result = ToolResult.error("未知工具：${call.name}")
                     saveToolResult(conversationId, call.id, call.name, result.content, false)
                     onEvent(AgentEvent.ToolFinished(call.name, false, result.content))
                     continue
@@ -240,10 +240,10 @@ class AgentEngine(
                 val args = parseArguments(call.arguments)
                 if (tool.requiresConfirmation) {
                     val preview = runCatching { tool.preview(args, toolContext) }.getOrElse {
-                        "Run ${tool.name} with arguments: ${call.arguments.take(300)}"
+                        "执行 ${tool.name}，参数：${call.arguments.take(300)}"
                     }
                     val pending = approvalManager.createPendingAction(conversationId, call, tool, preview)
-                    onEvent(AgentEvent.ToolStarted(call.name, true, "Awaiting your confirmation"))
+                    onEvent(AgentEvent.ToolStarted(call.name, true, "等待你确认"))
                     onEvent(AgentEvent.ApprovalRequired(pending))
                     awaitingApproval = true
                     continue
@@ -254,7 +254,7 @@ class AgentEngine(
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    ToolResult.error(e.message ?: "Tool execution failed.")
+                    ToolResult.error(e.message ?: "工具执行失败。")
                 }
                 saveToolResult(conversationId, call.id, call.name, result.content, result.success)
                 onEvent(AgentEvent.ToolFinished(call.name, result.success, result.content.take(240)))
@@ -266,7 +266,7 @@ class AgentEngine(
             }
         }
 
-        val message = "Stopped after $MAX_ITERATIONS tool steps to avoid a loop. Ask me to continue if needed."
+        val message = "工具调用超过 $MAX_ITERATIONS 步，已自动停止。如仍需继续请再次告诉我。"
         chatRepository.addMessage(
             MessageEntity(conversationId = conversationId, role = "assistant", content = message, status = "error")
         )
@@ -284,9 +284,9 @@ class AgentEngine(
         val system = ApiMessage(
             role = "system",
             content = systemPrompt +
-                "\n\nCurrent local date/time: ${now.withNano(0)} (${now.dayOfWeek}), " +
-                "timezone: ${zone.id}, epoch_ms: ${System.currentTimeMillis()}. " +
-                "Use get_current_time if you need to double-check the time."
+                "\n\n当前本地日期时间：${now.withNano(0)}（${now.dayOfWeek}），" +
+                "时区：${zone.id}，epoch_ms：${System.currentTimeMillis()}。" +
+                "如需再次确认当前时间可调用 get_current_time。"
         )
         val resolvedToolCallIds = recent
             .asSequence()

@@ -11,7 +11,7 @@ fun JsonObject.str(key: String): String? {
 }
 
 fun JsonObject.reqStr(key: String): String =
-    str(key) ?: throw IllegalArgumentException("Missing required parameter '$key'.")
+    str(key) ?: throw IllegalArgumentException("缺少必填参数 '$key'。")
 
 fun JsonObject.optStr(key: String): String = str(key).orEmpty()
 
@@ -21,7 +21,7 @@ fun JsonObject.long(key: String): Long? {
 }
 
 fun JsonObject.reqLong(key: String): Long =
-    long(key) ?: throw IllegalArgumentException("Missing or invalid numeric parameter '$key'.")
+    long(key) ?: throw IllegalArgumentException("参数 '$key' 缺失或不是有效数字。")
 
 fun JsonObject.bool(key: String, default: Boolean = false): Boolean {
     val primitive = this[key] as? JsonPrimitive ?: return default

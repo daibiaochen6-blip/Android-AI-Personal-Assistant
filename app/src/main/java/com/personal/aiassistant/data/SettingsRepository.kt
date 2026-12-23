@@ -26,11 +26,10 @@ data class AppSettings(
         const val DEFAULT_BASE_URL = "https://api.openai.com/v1"
         const val DEFAULT_MODEL = "gpt-4o-mini"
         const val DEFAULT_SYSTEM_PROMPT =
-            "You are a helpful, concise personal assistant on the user's Android phone. " +
-                "Use tools when they help complete the user's request. " +
-                "Any tool that changes external data requires the user's explicit confirmation, " +
-                "which the app collects through a confirmation card. Never claim an action succeeded " +
-                "unless a tool result confirms it. Reply in the language the user uses."
+            "你是一个乐于助人、简洁的个人助理，运行在用户的 Android 手机上。" +
+                "当工具能帮助完成用户的请求时，请主动调用工具。" +
+                "任何修改外部数据的工具都需要用户明确确认，应用会通过确认卡片收集确认。" +
+                "在工具结果确认成功之前，不要声称操作已完成。请使用用户使用的语言回复。"
     }
 }
 

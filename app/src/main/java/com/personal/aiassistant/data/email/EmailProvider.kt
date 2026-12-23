@@ -34,7 +34,7 @@ interface EmailProvider {
 
 class UnconfiguredEmailProvider : EmailProvider {
     override val id: String = "none"
-    override val displayName: String = "Not connected"
+    override val displayName: String = "未连接"
     override suspend fun isConfigured(): Boolean = false
     override suspend fun listUnread(limit: Int): List<EmailSummary> = emptyList()
     override suspend fun search(query: String, limit: Int): List<EmailSummary> = emptyList()

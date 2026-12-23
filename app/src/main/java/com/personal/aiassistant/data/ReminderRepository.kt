@@ -35,10 +35,10 @@ class ReminderRepository(
         source: String = "user",
         conversationId: Long? = null
     ): ReminderEntity {
-        require(title.isNotBlank()) { "Reminder title cannot be empty." }
+        require(title.isNotBlank()) { "提醒标题不能为空。" }
         val rule = normalizeRule(repeatRule)
         val now = System.currentTimeMillis()
-        require(triggerAt > now) { "Reminder time must be in the future." }
+        require(triggerAt > now) { "提醒时间必须在未来。" }
         val id = dao.insert(
             ReminderEntity(
                 title = title.trim(),
@@ -64,10 +64,10 @@ class ReminderRepository(
         triggerAt: Long? = null,
         repeatRule: String? = null
     ): ReminderEntity {
-        val existing = dao.getById(id) ?: error("Reminder #$id was not found.")
+        val existing = dao.getById(id) ?: error("未找到编号 #$id 的提醒。")
         val now = System.currentTimeMillis()
         val newTrigger = triggerAt ?: existing.nextTriggerAt
-        if (triggerAt != null) require(triggerAt > now) { "Reminder time must be in the future." }
+        if (triggerAt != null) require(triggerAt > now) { "提醒时间必须在未来。" }
         val newRule = repeatRule?.let { normalizeRule(it) } ?: existing.repeatRule
         val reactivated = existing.status != ReminderStatus.ACTIVE
         val updated = existing.copy(

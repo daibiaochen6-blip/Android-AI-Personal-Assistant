@@ -44,7 +44,7 @@ class SearchClient(
     }
 
     private fun searchBrave(query: String, count: Int, key: String): List<SearchResult> {
-        if (key.isBlank()) throw IllegalStateException("Brave Search API key is not configured. Add it in Settings.")
+        if (key.isBlank()) throw IllegalStateException("尚未配置 Brave Search API Key，请到“设置”中填写。")
         val url = "https://api.search.brave.com/res/v1/web/search".toHttpUrl().newBuilder()
             .addQueryParameter("q", query)
             .addQueryParameter("count", count.toString())
@@ -69,7 +69,7 @@ class SearchClient(
     }
 
     private fun searchTavily(query: String, count: Int, key: String): List<SearchResult> {
-        if (key.isBlank()) throw IllegalStateException("Tavily API key is not configured. Add it in Settings.")
+        if (key.isBlank()) throw IllegalStateException("尚未配置 Tavily API Key，请到“设置”中填写。")
         val payload = buildJsonObject {
             put("api_key", key)
             put("query", query)
@@ -96,7 +96,7 @@ class SearchClient(
     }
 
     private fun searchSerper(query: String, count: Int, key: String): List<SearchResult> {
-        if (key.isBlank()) throw IllegalStateException("Serper API key is not configured. Add it in Settings.")
+        if (key.isBlank()) throw IllegalStateException("尚未配置 Serper API Key，请到“设置”中填写。")
         val payload = buildJsonObject {
             put("q", query)
             put("num", count)
@@ -126,7 +126,7 @@ class SearchClient(
         key: String,
         baseUrl: String
     ): List<SearchResult> {
-        if (baseUrl.isBlank()) throw IllegalStateException("Custom search URL is not configured. Add it in Settings.")
+        if (baseUrl.isBlank()) throw IllegalStateException("尚未配置自定义搜索接口 URL，请到“设置”中填写。")
         val template = if (baseUrl.contains("{query}")) {
             baseUrl.replace("{query}", java.net.URLEncoder.encode(query, "UTF-8"))
         } else {
@@ -169,7 +169,7 @@ class SearchClient(
         httpClient.newCall(request).execute().use { response ->
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
-                throw IllegalStateException("Search provider error (HTTP ${response.code}): ${body.take(240)}")
+                throw IllegalStateException("搜索服务出错（HTTP ${response.code}）：${body.take(240)}")
             }
             return json.parseToJsonElement(body).jsonObject
         }
