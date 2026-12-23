@@ -11,3 +11,8 @@
 *.keystore
 *.jks
 local.properties
+/dist/
+/ci_logs/
+/ci_logs.zip
+/artifact.zip
+/build.log
