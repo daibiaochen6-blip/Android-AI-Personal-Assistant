@@ -18,12 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ScheduleSend
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.MailOutline
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.ScheduleSend
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -208,7 +208,7 @@ fun InboxScreen(vm: InboxViewModel = viewModel()) {
             if (runs.isEmpty()) {
                 item(key = "runs_empty") {
                     EmptyState(
-                        icon = Icons.Rounded.ScheduleSend,
+                        icon = Icons.AutoMirrored.Rounded.ScheduleSend,
                         title = "No checks recorded yet",
                         body = "The hourly WorkManager check will log its result here. " +
                             "Use \"Run background check now\" to trigger one immediately."

@@ -137,9 +137,10 @@ class ReminderRepository(
             alarmScheduler.cancel(id)
             return completed
         }
-        val next = computeNextTrigger(reminder.nextTriggerAt, reminder.repeatRule, now)
+        val firedAt = reminder.nextTriggerAt
+        val next = computeNextTrigger(firedAt, reminder.repeatRule, now)
         val advanced = reminder.copy(
-            triggerAt = next,
+            triggerAt = firedAt,
             nextTriggerAt = next,
             lastTriggeredAt = now
         )

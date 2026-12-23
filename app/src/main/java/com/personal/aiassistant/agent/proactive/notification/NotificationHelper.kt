@@ -89,7 +89,9 @@ object NotificationHelper {
     fun showReminderNotification(context: Context, reminder: ReminderEntity) {
         ensureChannels(context)
         if (!canPostNotifications(context)) return
-        val whenMillis = if (reminder.status == "ACTIVE") reminder.nextTriggerAt else reminder.triggerAt
+        // markTriggered() records the occurrence that just fired in triggerAt, while
+        // nextTriggerAt already points at the following occurrence for repeating reminders.
+        val whenMillis = reminder.triggerAt
         val whenText = Instant.ofEpochMilli(whenMillis).atZone(ZoneId.systemDefault()).format(timeFormatter)
         val repeatText = repeatLabel(reminder.repeatRule)
         val body = buildString {

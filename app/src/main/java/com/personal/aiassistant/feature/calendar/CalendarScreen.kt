@@ -342,7 +342,10 @@ fun CalendarScreen(vm: CalendarViewModel = viewModel()) {
                                         else MaterialTheme.colorScheme.onSurface,
                                         modifier = Modifier.size(36.dp)
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
+                                        Box(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
                                             Text(
                                                 Formatters.dayNumber(day),
                                                 style = MaterialTheme.typography.titleMedium,

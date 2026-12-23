@@ -288,6 +288,12 @@ class AgentEngine(
                 "timezone: ${zone.id}, epoch_ms: ${System.currentTimeMillis()}. " +
                 "Use get_current_time if you need to double-check the time."
         )
+        val resolvedToolCallIds = recent
+            .asSequence()
+            .filter { it.role == "tool" }
+            .mapNotNull { it.toolCallId }
+            .toSet()
+        val includedToolCallIds = mutableSetOf<String>()
         val converted = mutableListOf<ApiMessage>()
         var seenNonTool = false
         for (message in recent) {
@@ -302,21 +308,27 @@ class AgentEngine(
                     val calls = message.toolCallsJson?.let { raw ->
                         runCatching { json.decodeFromString(toolCallListSerializer, raw) }.getOrDefault(emptyList())
                     }.orEmpty()
-                    converted.add(
-                        ApiMessage(
-                            role = "assistant",
-                            content = message.content.ifBlank { null },
-                            toolCalls = calls
+                    // Only send tool_calls when every call has a tool result; pending approvals
+                    // intentionally have no result yet and must not break the chat API contract.
+                    val allResolved = calls.isNotEmpty() && calls.all { it.id in resolvedToolCallIds }
+                    if (allResolved) {
+                        includedToolCallIds.addAll(calls.map { it.id })
+                        converted.add(
+                            ApiMessage(role = "assistant", content = message.content.ifBlank { null }, toolCalls = calls)
                         )
-                    )
+                    } else if (message.content.isNotBlank()) {
+                        converted.add(ApiMessage(role = "assistant", content = message.content))
+                    }
                 }
                 "tool" -> {
                     if (!seenNonTool) continue
+                    val callId = message.toolCallId ?: continue
+                    if (callId !in includedToolCallIds) continue
                     converted.add(
                         ApiMessage(
                             role = "tool",
                             content = message.content,
-                            toolCallId = message.toolCallId,
+                            toolCallId = callId,
                             name = message.toolName
                         )
                     )

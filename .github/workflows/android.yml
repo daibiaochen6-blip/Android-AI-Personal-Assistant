@@ -30,10 +30,10 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Build debug APK
+      - name: Run unit tests and build debug APK
         run: |
           set -o pipefail
-          ./gradlew assembleDebug --stacktrace 2>&1 | tee build.log
+          ./gradlew testDebugUnitTest assembleDebug --stacktrace 2>&1 | tee build.log
 
       - name: Write failure summary
         if: failure()
