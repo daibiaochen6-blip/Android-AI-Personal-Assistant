@@ -71,6 +71,7 @@ import com.personal.aiassistant.domain.PendingStatus
 import com.personal.aiassistant.ui.components.AnimatedDots
 import com.personal.aiassistant.ui.components.ExpressiveCard
 import com.personal.aiassistant.ui.theme.AppShapes
+import com.personal.aiassistant.ui.util.TextSanitizer
 
 fun friendlyToolName(name: String): String = when (name) {
     "get_current_time" -> "获取当前时间"
@@ -422,7 +423,7 @@ private fun MessageItem(message: MessageEntity, onOpenSettings: () -> Unit) {
                             Spacer(Modifier.height(4.dp))
                         }
                         Text(
-                            text = message.content,
+                            text = TextSanitizer.forDisplay(message.content),
                             style = MaterialTheme.typography.bodyLarge,
                             fontStyle = if (isCancelled) FontStyle.Italic else FontStyle.Normal
                         )
@@ -541,7 +542,7 @@ private fun LiveAssistantBubble(text: String) {
         ) {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 if (text.isNotEmpty()) {
-                    Text(text = text, style = MaterialTheme.typography.bodyLarge)
+                    Text(text = TextSanitizer.forDisplay(text), style = MaterialTheme.typography.bodyLarge)
                     Spacer(Modifier.height(8.dp))
                 }
                 AnimatedDots()

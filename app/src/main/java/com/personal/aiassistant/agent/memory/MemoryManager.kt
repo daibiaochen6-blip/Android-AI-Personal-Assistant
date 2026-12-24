@@ -38,7 +38,7 @@ class MemoryManager(
             val allMessages = chatRepository.getAllMessages(conversationId)
             val count = allMessages.size
             val lastCount = settingsRepository.summaryCount(conversationId)
-            if (!force && (count < 4 || count - lastCount < 6)) return false
+            if (!force && (count < 4 || count - lastCount < 4)) return false
 
             val transcript = allMessages
                 .filter { (it.role == "user" || it.role == "assistant") && it.status == "complete" && it.content.isNotBlank() }

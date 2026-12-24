@@ -59,7 +59,7 @@ class CreateWatchTool : AgentTool {
                 location = args.optStr("location"),
                 url = args.optStr("url"),
                 instruction = args.optStr("instruction"),
-                checkIntervalMinutes = if (interval in 1 until 15 && !hasEvent) 15 else interval,
+                checkIntervalMinutes = if (interval in 1 until 15) 15 else interval,
                 conversationId = conversationId
             )
             val eventText = watch.eventAt?.let { "，会在 ${TimeUtil.format(it)} 主动提醒你" } ?: ""

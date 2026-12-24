@@ -195,7 +195,7 @@ class CreateCalendarEventTool : AgentTool {
             val conflictNote = if (conflicts.isNotEmpty()) {
                 " 注意：与 ${conflicts.size} 个已有日程重叠：${conflicts.joinToString("、") { it.title }}。"
             } else ""
-            ToolResult.ok("已创建日程 #$id“$title”，开始时间 ${TimeUtil.format(start)}。$conflictNote")
+            ToolResult.ok("好，已把“$title”加到日历，${TimeUtil.format(start)} 开始。$conflictNote")
         } catch (e: CalendarPermissionException) {
             permissionError(e)
         } catch (e: Exception) {

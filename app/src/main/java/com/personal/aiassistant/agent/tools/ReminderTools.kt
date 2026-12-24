@@ -77,10 +77,13 @@ class CreateReminderTool : AgentTool {
                 source = "ai",
                 conversationId = conversationId
             )
-            ToolResult.ok(
-                "已创建提醒 #${reminder.id}：“${reminder.title}”，时间 ${TimeUtil.format(reminder.nextTriggerAt)}" +
-                    "（重复：${reminder.repeatRule}），已安排系统闹钟。"
-            )
+            val repeatText = if (reminder.repeatRule == ReminderRepeat.NONE) "" else "，之后${when (reminder.repeatRule) {
+                ReminderRepeat.DAILY -> "每天"
+                ReminderRepeat.WEEKLY -> "每周"
+                ReminderRepeat.MONTHLY -> "每月"
+                else -> "按规则"
+            }}重复"
+            ToolResult.ok("好，${TimeUtil.format(reminder.nextTriggerAt)} 我会提醒你“${reminder.title}”$repeatText。")
         } catch (e: Exception) {
             ToolResult.error(e.message ?: "创建提醒失败。")
         }

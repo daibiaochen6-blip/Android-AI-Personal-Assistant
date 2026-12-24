@@ -600,7 +600,7 @@ fun SettingsScreen(onOpenMemory: () -> Unit = {}, vm: SettingsViewModel = viewMo
             item(key = "about_card") {
                 ExpressiveCard(shape = AppShapes.card) {
                     Column(Modifier.padding(18.dp)) {
-                        Text("Pulse 助理 1.1.0", style = MaterialTheme.typography.titleMedium)
+                        Text("Pulse 助理 1.2.0", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "开源、本地优先的 Android AI 个人助理。原生 Kotlin + Jetpack Compose（Material 3 Expressive）。" +
