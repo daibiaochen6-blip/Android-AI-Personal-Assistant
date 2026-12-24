@@ -179,6 +179,10 @@ fun OnboardingScreen(vm: SettingsViewModel = viewModel()) {
                     error = formError,
                     onFetchModels = { vm.fetchModels(baseUrl, apiKeyInput) },
                     onTest = { vm.testConnection(baseUrl, apiKeyInput) },
+                    onSkip = {
+                        formError = null
+                        step = 2
+                    },
                     onBack = { step = 0 },
                     onNext = {
                         when {
@@ -326,13 +330,14 @@ private fun ModelStep(
     error: String?,
     onFetchModels: () -> Unit,
     onTest: () -> Unit,
+    onSkip: () -> Unit,
     onBack: () -> Unit,
     onNext: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("选择你的 AI 模型", style = MiuixTheme.textStyles.headline1, color = MiuixTheme.colorScheme.onBackground)
         Text(
-            "支持所有 OpenAI 兼容接口，模型名必须与服务商支持的名称完全一致。",
+            "支持所有 OpenAI 兼容接口，模型名必须与服务商支持的名称完全一致。配置会自动保存，之后也能在“我的”里随时修改。",
             style = MiuixTheme.textStyles.body2,
             color = MiuixTheme.colorScheme.onBackgroundVariant
         )
@@ -428,6 +433,11 @@ private fun ModelStep(
             SecondaryButton(text = "上一步", onClick = onBack, modifier = Modifier.weight(1f))
             PrimaryButton(text = "下一步", onClick = onNext, modifier = Modifier.weight(1f))
         }
+        SecondaryButton(
+            text = "先跳过，稍后在“我的”里配置",
+            onClick = onSkip,
+            modifier = Modifier.fillMaxWidth()
+        )
         Text(
             "密钥只保存在本机，不会上传到任何开发者服务器。",
             style = MiuixTheme.textStyles.footnote2,

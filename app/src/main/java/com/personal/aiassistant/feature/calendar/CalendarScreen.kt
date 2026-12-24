@@ -693,6 +693,32 @@ private fun ReminderFormDialog(
                 useLabelAsPlaceholder = true,
                 singleLine = true
             )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("今晚 20:00", "明早 9:00", "明天 15:00").forEach { label ->
+                    UiChip(
+                        text = label,
+                        selected = false,
+                        onClick = {
+                            val now = LocalDateTime.now()
+                            val target: LocalDateTime = when (label) {
+                                "今晚 20:00" -> {
+                                    val today = now.toLocalDate().atTime(20, 0)
+                                    if (today.isAfter(now)) today else today.plusDays(1)
+                                }
+                                "明早 9:00" -> now.toLocalDate().plusDays(1).atTime(9, 0)
+                                else -> now.toLocalDate().plusDays(1).atTime(15, 0)
+                            }
+                            dateText = target.toLocalDate().toString()
+                            timeText = String.format("%02d:%02d", target.hour, target.minute)
+                        }
+                    )
+                }
+            }
             TextField(
                 value = notes,
                 onValueChange = { notes = it },
@@ -705,7 +731,7 @@ private fun ReminderFormDialog(
                     value = dateText,
                     onValueChange = { dateText = it },
                     modifier = Modifier.weight(1.25f),
-                    label = "日期 YYYY-MM-DD",
+                    label = "日期（如 2026-12-25）",
                     useLabelAsPlaceholder = true,
                     singleLine = true
                 )
@@ -713,7 +739,7 @@ private fun ReminderFormDialog(
                     value = timeText,
                     onValueChange = { timeText = it },
                     modifier = Modifier.weight(1f),
-                    label = "时间 HH:mm",
+                    label = "时间（如 09:00）",
                     useLabelAsPlaceholder = true,
                     singleLine = true
                 )

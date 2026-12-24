@@ -555,13 +555,15 @@ private fun ApprovalCard(
     onConfirm: () -> Unit,
     onReject: () -> Unit
 ) {
+    val deleteLike = action.toolName.startsWith("delete") || action.toolName == "cancel_watch"
+    val confirmLabel = if (deleteLike) "确认删除" else "定好了"
     UiCard(
         modifier = Modifier.fillMaxWidth(),
         color = MiuixTheme.colorScheme.tertiaryContainer,
         cornerRadius = 20.dp
     ) {
         Text(
-            text = "需要你确认：${friendlyToolName(action.toolName)}",
+            text = if (deleteLike) "确定要${friendlyToolName(action.toolName)}吗？" else "要我现在${friendlyToolName(action.toolName)}吗？",
             style = MiuixTheme.textStyles.title3,
             color = MiuixTheme.colorScheme.onTertiaryContainer
         )
@@ -573,20 +575,20 @@ private fun ApprovalCard(
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "还没改任何东西，点“确认执行”才会生效。",
+            text = "点“$confirmLabel”我才会动手，现在什么都没改。",
             style = MiuixTheme.textStyles.footnote2,
             color = MiuixTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.75f)
         )
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SecondaryButton(
-                text = "取消",
+                text = "算了",
                 onClick = onReject,
                 enabled = enabled,
                 modifier = Modifier.weight(1f)
             )
             PrimaryButton(
-                text = "确认执行",
+                text = confirmLabel,
                 onClick = onConfirm,
                 enabled = enabled,
                 modifier = Modifier.weight(1f)
