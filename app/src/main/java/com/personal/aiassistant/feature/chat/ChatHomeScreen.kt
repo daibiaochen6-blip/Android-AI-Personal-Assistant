@@ -89,6 +89,7 @@ class ChatHomeViewModel(application: Application) : AndroidViewModel(application
 @Composable
 fun ChatHomeScreen(
     onOpenSettings: () -> Unit,
+    onOpenMemory: () -> Unit,
     homeVm: ChatHomeViewModel = viewModel()
 ) {
     val conversations by homeVm.conversations.collectAsStateWithLifecycle()
@@ -115,10 +116,12 @@ fun ChatHomeScreen(
             initialPrompt = "",
             onBack = null,
             onOpenSettings = onOpenSettings,
+            onOpenMemory = onOpenMemory,
             onNewChat = {
                 homeVm.createConversation { newId -> selectedId = newId }
             },
-            onOpenHistory = { showHistory = true }
+            onOpenHistory = { showHistory = true },
+            navBarPadding = false
         )
     }
 

@@ -87,3 +87,41 @@ data class WorkerRunEntity(
     val success: Boolean,
     val message: String
 )
+
+@Entity(tableName = "memories", indices = [Index("updatedAt")])
+data class MemoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    /** Markdown content, either auto-summarized from chats or written by the user. */
+    val content: String,
+    val sourceConversationId: Long? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+/**
+ * A long-running "follow this" task. The app wakes up by itself at [eventAt] (AlarmManager +
+ * WorkManager backup) and optionally checks for updates every [checkIntervalMinutes].
+ */
+@Entity(
+    tableName = "watches",
+    indices = [Index("status"), Index("eventAt"), Index("nextCheckAt")]
+)
+data class WatchEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val topic: String,
+    val details: String = "",
+    val eventAt: Long? = null,
+    val location: String = "",
+    val url: String = "",
+    val instruction: String = "",
+    val checkIntervalMinutes: Int = 0,
+    val nextCheckAt: Long? = null,
+    val lastCheckedAt: Long? = null,
+    val lastUpdate: String = "",
+    val eventNotified: Boolean = false,
+    /** ACTIVE | DONE | CANCELLED */
+    val status: String = "ACTIVE",
+    val conversationId: Long? = null,
+    val createdAt: Long = System.currentTimeMillis()
+)

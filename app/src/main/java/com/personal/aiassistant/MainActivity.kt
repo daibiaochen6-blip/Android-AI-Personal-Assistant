@@ -9,7 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.personal.aiassistant.agent.proactive.notification.NotificationHelper
-import com.personal.aiassistant.ui.AssistantApp
+import com.personal.aiassistant.ui.AppEntry
 import com.personal.aiassistant.ui.theme.AssistantTheme
 
 class MainActivity : ComponentActivity() {
@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
         consumeIntent(intent)
         setContent {
             AssistantTheme {
-                AssistantApp(
+                AppEntry(
                     openConversationId = pendingConversationId,
                     openTab = pendingTab,
                     onNavigationHandled = {

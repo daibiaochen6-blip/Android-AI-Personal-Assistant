@@ -73,7 +73,7 @@ import com.personal.aiassistant.ui.components.StatusPill
 import com.personal.aiassistant.ui.theme.AppShapes
 
 @Composable
-fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
+fun SettingsScreen(onOpenMemory: () -> Unit = {}, vm: SettingsViewModel = viewModel()) {
     val context = LocalContext.current
     val settings by vm.settings.collectAsStateWithLifecycle()
     val uiState by vm.uiState.collectAsStateWithLifecycle()
@@ -548,6 +548,25 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel()) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+            }
+
+            item(key = "memory_header") { SectionHeader("记忆与称呼") }
+            item(key = "memory_card") {
+                ExpressiveCard(shape = AppShapes.card) {
+                    Column(Modifier.padding(18.dp)) {
+                        InfoRow("用户称呼", settings.userTitle)
+                        InfoRow("长期记忆", "Markdown 文档，聊天时自动读取")
+                        InfoRow("记忆更新", "对话后自动总结（需配置 API）")
+                        Spacer(Modifier.height(10.dp))
+                        FilledTonalButton(
+                            onClick = onOpenMemory,
+                            shape = AppShapes.pill,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("管理记忆与称呼")
+                        }
                     }
                 }
             }

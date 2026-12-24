@@ -128,6 +128,19 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun completeOnboarding(userTitle: String) {
+        viewModelScope.launch {
+            settingsRepository.completeOnboarding(userTitle)
+        }
+    }
+
+    fun updateUserTitle(userTitle: String) {
+        viewModelScope.launch {
+            settingsRepository.updateUserTitle(userTitle)
+            _uiState.update { it.copy(message = "称呼已更新为“${userTitle.trim().ifEmpty { "朋友" }}”。") }
+        }
+    }
+
     fun consumeMessage() {
         _uiState.update { it.copy(message = null) }
     }

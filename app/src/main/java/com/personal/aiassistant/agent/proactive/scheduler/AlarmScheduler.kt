@@ -6,13 +6,22 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import com.personal.aiassistant.agent.proactive.triggers.ReminderAlarmReceiver
+import com.personal.aiassistant.agent.proactive.workers.ReminderCheckWorker
 import com.personal.aiassistant.core.database.ReminderEntity
+import java.util.concurrent.TimeUnit
 
 /**
  * Exact one-shot / next-occurrence scheduling via AlarmManager. Repeating reminders are
  * re-scheduled for their next occurrence after each trigger, which keeps them aligned with
  * Doze-friendly exact alarms instead of a free-running repeating alarm.
+ *
+ * Every scheduled alarm also gets a WorkManager backup job: if the alarm is dropped (OEM battery
+ * manager, force stop, missed Doze window), the backup worker runs as soon as the device allows
+ * and delivers any due reminder that has not been notified yet.
  */
 class AlarmScheduler(private val context: Context) {
 
@@ -25,6 +34,7 @@ class AlarmScheduler(private val context: Context) {
     fun schedule(reminder: ReminderEntity): ScheduleResult {
         val triggerAt = reminder.nextTriggerAt
         val pendingIntent = buildPendingIntent(reminder.id)
+        scheduleBackup(reminder.id, triggerAt)
         return try {
             if (canScheduleExact()) {
                 alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
@@ -45,7 +55,30 @@ class AlarmScheduler(private val context: Context) {
 
     fun cancel(reminderId: Long) {
         alarmManager.cancel(buildPendingIntent(reminderId))
+        cancelBackup(reminderId)
     }
+
+    private fun scheduleBackup(reminderId: Long, triggerAt: Long) {
+        runCatching {
+            val delay = (triggerAt - System.currentTimeMillis()).coerceAtLeast(0L) + 5_000L
+            val request = OneTimeWorkRequestBuilder<ReminderCheckWorker>()
+                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                backupName(reminderId),
+                ExistingWorkPolicy.REPLACE,
+                request
+            )
+        }
+    }
+
+    private fun cancelBackup(reminderId: Long) {
+        runCatching {
+            WorkManager.getInstance(context).cancelUniqueWork(backupName(reminderId))
+        }
+    }
+
+    private fun backupName(reminderId: Long): String = "reminder_backup_$reminderId"
 
     private fun buildPendingIntent(reminderId: Long): PendingIntent {
         val intent = Intent(context, ReminderAlarmReceiver::class.java).apply {

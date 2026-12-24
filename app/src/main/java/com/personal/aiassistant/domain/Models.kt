@@ -80,3 +80,14 @@ object PendingStatus {
     const val EXECUTED = "executed"
     const val FAILED = "failed"
 }
+
+object WatchStatus {
+    const val ACTIVE = "ACTIVE"
+    const val DONE = "DONE"
+    const val CANCELLED = "CANCELLED"
+}
+
+object WatchRunMode {
+    const val EVENT = "event"
+    const val CHECK = "check"
+}

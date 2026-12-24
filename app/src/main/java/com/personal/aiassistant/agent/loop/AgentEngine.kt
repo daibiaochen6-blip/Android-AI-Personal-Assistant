@@ -10,7 +10,9 @@ import com.personal.aiassistant.core.network.ApiMessage
 import com.personal.aiassistant.core.network.ChatStreamEvent
 import com.personal.aiassistant.core.network.OpenAiClient
 import com.personal.aiassistant.core.network.ToolCall
+import com.personal.aiassistant.data.AppSettings
 import com.personal.aiassistant.data.ChatRepository
+import com.personal.aiassistant.data.MemoryRepository
 import com.personal.aiassistant.data.SettingsRepository
 import com.personal.aiassistant.domain.ToolResult
 import kotlinx.coroutines.flow.first
@@ -39,7 +41,8 @@ class AgentEngine(
     private val openAiClient: OpenAiClient,
     private val toolRegistry: ToolRegistry,
     private val approvalManager: ApprovalManager,
-    private val toolContext: ToolContext
+    private val toolContext: ToolContext,
+    private val memoryRepository: MemoryRepository
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     private val toolCallListSerializer = ListSerializer(ToolCall.serializer())
@@ -144,7 +147,7 @@ class AgentEngine(
         repeat(MAX_ITERATIONS) {
             val settings = settingsRepository.settings.first()
             val apiKey = settingsRepository.apiKey()
-            val history = buildApiMessages(conversationId, settings.systemPrompt)
+            val history = buildApiMessages(conversationId, settings)
             val contentBuilder = StringBuilder()
             var toolCalls: List<ToolCall> = emptyList()
             var failure: String? = null
@@ -276,14 +279,31 @@ class AgentEngine(
 
     private suspend fun buildApiMessages(
         conversationId: Long,
-        systemPrompt: String
+        settings: AppSettings
     ): List<ApiMessage> {
         val recent = chatRepository.getRecentMessages(conversationId, CONTEXT_MESSAGE_LIMIT)
         val now = LocalDateTime.now()
         val zone = ZoneId.systemDefault()
+        val memoryBlock = memoryRepository.getPromptBlock()
+        val styleGuide = buildString {
+            append("\n\n【说话风格（始终遵守）】")
+            append("\n- 像真人助理一样简短口语化，日常回复 1~3 句，除非用户要求详细说明。")
+            append("\n- 不要使用 #、*、-、表格等 Markdown 标记，也不要输出表情符号堆砌。")
+            append("\n- 不要机械汇报“待办已创建”“操作成功”“已调用 XX 工具”；用一句自然的话确认，例如“好，明天早上 9 点我叫你。”")
+            append("\n- 需要用户确认的操作先用一句话说清楚，然后等待确认卡片，绝不要假装已经完成。")
+            append("\n- 不确定就直说，不要编造。")
+        }
+        val memorySection = buildString {
+            append("\n\n用户称呼：${settings.userTitle}（可以自然地称呼用户，不要每句都叫）。")
+            if (memoryBlock.isNotBlank()) {
+                append("\n\n【长期记忆（Markdown）】\n")
+                append(memoryBlock)
+                append("\n（自然地运用这些记忆，不要主动提起“记忆库”或“长期记忆”这些词。）")
+            }
+        }
         val system = ApiMessage(
             role = "system",
-            content = systemPrompt +
+            content = settings.systemPrompt + styleGuide + memorySection +
                 "\n\n当前本地日期时间：${now.withNano(0)}（${now.dayOfWeek}），" +
                 "时区：${zone.id}，epoch_ms：${System.currentTimeMillis()}。" +
                 "如需再次确认当前时间可调用 get_current_time。"

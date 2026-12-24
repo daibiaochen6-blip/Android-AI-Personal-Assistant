@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -84,6 +85,9 @@ fun friendlyToolName(name: String): String = when (name) {
     "update_calendar_event" -> "修改日程"
     "delete_calendar_event" -> "删除日程"
     "web_search" -> "联网搜索"
+    "create_watch" -> "开启主动关注"
+    "list_watches" -> "查看关注任务"
+    "cancel_watch" -> "取消关注"
     "list_unread_emails" -> "读取未读邮件"
     "search_emails" -> "搜索邮件"
     "summarize_email_thread" -> "读取邮件会话"
@@ -97,13 +101,16 @@ fun ChatRoute(
     conversationId: Long,
     initialPrompt: String,
     onBack: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenMemory: () -> Unit
 ) {
     ChatConversation(
         conversationId = conversationId,
         initialPrompt = initialPrompt,
         onBack = onBack,
-        onOpenSettings = onOpenSettings
+        onOpenSettings = onOpenSettings,
+        onOpenMemory = onOpenMemory,
+        navBarPadding = true
     )
 }
 
@@ -113,8 +120,10 @@ fun ChatConversation(
     initialPrompt: String = "",
     onBack: (() -> Unit)?,
     onOpenSettings: () -> Unit,
+    onOpenMemory: () -> Unit,
     onNewChat: (() -> Unit)? = null,
-    onOpenHistory: (() -> Unit)? = null
+    onOpenHistory: (() -> Unit)? = null,
+    navBarPadding: Boolean = true
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as AssistantApplication
@@ -145,8 +154,10 @@ fun ChatConversation(
         onReject = vm::rejectAction,
         onBack = onBack,
         onOpenSettings = onOpenSettings,
+        onOpenMemory = onOpenMemory,
         onNewChat = onNewChat,
-        onOpenHistory = onOpenHistory
+        onOpenHistory = onOpenHistory,
+        navBarPadding = navBarPadding
     )
 }
 
@@ -164,8 +175,10 @@ private fun ChatScreen(
     onReject: (Long) -> Unit,
     onBack: (() -> Unit)?,
     onOpenSettings: () -> Unit,
+    onOpenMemory: () -> Unit,
     onNewChat: (() -> Unit)?,
-    onOpenHistory: (() -> Unit)?
+    onOpenHistory: (() -> Unit)?,
+    navBarPadding: Boolean
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -215,6 +228,9 @@ private fun ChatScreen(
                             Icon(Icons.Rounded.History, contentDescription = "历史对话")
                         }
                     }
+                    IconButton(onClick = onOpenMemory) {
+                        Icon(Icons.Rounded.Psychology, contentDescription = "记忆")
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Rounded.Build, contentDescription = "设置")
                     }
@@ -229,6 +245,7 @@ private fun ChatScreen(
                 input = input,
                 onInputChange = { input = it },
                 isGenerating = uiState.isGenerating,
+                navBarPadding = navBarPadding,
                 onSend = {
                     val text = input.trim()
                     if (text.isNotEmpty()) {
@@ -244,7 +261,6 @@ private fun ChatScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .imePadding()
         ) {
             LazyColumn(
                 state = listState,
@@ -595,6 +611,7 @@ private fun ChatInputBar(
     input: String,
     onInputChange: (String) -> Unit,
     isGenerating: Boolean,
+    navBarPadding: Boolean,
     onSend: () -> Unit,
     onStop: () -> Unit
 ) {
@@ -607,7 +624,7 @@ private fun ChatInputBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .then(if (navBarPadding) Modifier.navigationBarsPadding() else Modifier)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Bottom
         ) {

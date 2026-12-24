@@ -5,16 +5,20 @@ import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import com.personal.aiassistant.AssistantApplication
 import com.personal.aiassistant.agent.proactive.notification.NotificationHelper
 import com.personal.aiassistant.core.database.WorkerRunEntity
+import com.personal.aiassistant.domain.WatchRunMode
 import java.util.concurrent.TimeUnit
 
-private suspend fun logRun(
+internal suspend fun logRun(
     app: AssistantApplication,
     workerName: String,
     startedAt: Long,
@@ -162,7 +166,134 @@ class EmailCheckWorker(
     }
 }
 
+/**
+ * Background runner for proactive watches: wakes up with no UI, posts a notification and
+ * optionally enriches it with the LLM + read-only tools.
+ */
+class WatchWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val startedAt = System.currentTimeMillis()
+        val app = applicationContext as? AssistantApplication ?: return Result.success()
+        val watchId = inputData.getLong(KEY_WATCH_ID, -1L)
+        val mode = inputData.getString(KEY_MODE) ?: WatchRunMode.EVENT
+        if (watchId <= 0) return Result.success()
+        return try {
+            app.container.watchRunner.run(watchId, mode)
+            logRun(
+                app, WORK_NAME, startedAt, true,
+                if (mode == WatchRunMode.EVENT) "已处理关注任务的到点提醒。" else "已完成关注任务巡检。"
+            )
+            Result.success()
+        } catch (e: Exception) {
+            logRun(app, WORK_NAME, startedAt, false, e.message ?: "未知错误")
+            if (runAttemptCount < 2) Result.retry() else Result.failure()
+        }
+    }
+
+    companion object {
+        const val WORK_NAME = "proactive_watch_run"
+        const val KEY_WATCH_ID = "watch_id"
+        const val KEY_MODE = "watch_mode"
+    }
+}
+
+/** Periodic scanner: finds active watches whose event time or check interval is due. */
+class WatchCheckWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val startedAt = System.currentTimeMillis()
+        val app = applicationContext as? AssistantApplication ?: return Result.success()
+        return try {
+            val repository = app.container.watchRepository
+            val active = repository.getAllActive()
+            val now = startedAt
+            var queued = 0
+            active.forEach { watch ->
+                val eventAt = watch.eventAt
+                if (eventAt != null && eventAt <= now && !watch.eventNotified) {
+                    ProactiveWorkScheduler.enqueueWatchRun(app, watch.id, WatchRunMode.EVENT, networkRequired = false)
+                    queued++
+                }
+                val nextCheck = watch.nextCheckAt
+                if (watch.checkIntervalMinutes > 0 && nextCheck != null && nextCheck <= now) {
+                    ProactiveWorkScheduler.enqueueWatchRun(app, watch.id, WatchRunMode.CHECK, networkRequired = true)
+                    queued++
+                }
+            }
+            logRun(app, WORK_NAME, startedAt, true, "活跃关注 ${active.size} 个，本次排队处理 $queued 个。")
+            Result.success()
+        } catch (e: Exception) {
+            logRun(app, WORK_NAME, startedAt, false, e.message ?: "未知错误")
+            if (runAttemptCount < 3) Result.retry() else Result.failure()
+        }
+    }
+
+    companion object {
+        const val WORK_NAME = "proactive_watch_check"
+    }
+}
+
 object ProactiveWorkScheduler {
+    fun enqueueWatchRun(
+        context: Context,
+        watchId: Long,
+        mode: String,
+        networkRequired: Boolean
+    ) {
+        runCatching {
+            val builder = OneTimeWorkRequestBuilder<WatchWorker>()
+                .setInputData(
+                    workDataOf(
+                        WatchWorker.KEY_WATCH_ID to watchId,
+                        WatchWorker.KEY_MODE to mode
+                    )
+                )
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            if (networkRequired) {
+                builder.setConstraints(
+                    Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                )
+            }
+            WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+                "watch_run_${watchId}_$mode",
+                ExistingWorkPolicy.KEEP,
+                builder.build()
+            )
+        }
+    }
+
+    fun scheduleWatchEventBackup(context: Context, watchId: Long, eventAt: Long) {
+        runCatching {
+            val delay = (eventAt - System.currentTimeMillis()).coerceAtLeast(0L) + 5_000L
+            val request = OneTimeWorkRequestBuilder<WatchWorker>()
+                .setInputData(
+                    workDataOf(
+                        WatchWorker.KEY_WATCH_ID to watchId,
+                        WatchWorker.KEY_MODE to WatchRunMode.EVENT
+                    )
+                )
+                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                .build()
+            WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+                "watch_event_backup_$watchId",
+                ExistingWorkPolicy.REPLACE,
+                request
+            )
+        }
+    }
+
+    fun cancelWatchEventBackup(context: Context, watchId: Long) {
+        runCatching {
+            WorkManager.getInstance(context.applicationContext).cancelUniqueWork("watch_event_backup_$watchId")
+            WorkManager.getInstance(context.applicationContext).cancelUniqueWork("watch_run_${watchId}_${WatchRunMode.EVENT}")
+        }
+    }
+
     fun scheduleAll(context: Context) {
         val workManager = WorkManager.getInstance(context.applicationContext)
 
@@ -195,6 +326,15 @@ object ProactiveWorkScheduler {
             EmailCheckWorker.WORK_NAME,
             ExistingPeriodicWorkPolicy.UPDATE,
             email
+        )
+
+        val watchCheck = PeriodicWorkRequestBuilder<WatchCheckWorker>(15, TimeUnit.MINUTES)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        workManager.enqueueUniquePeriodicWork(
+            WatchCheckWorker.WORK_NAME,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            watchCheck
         )
     }
 }

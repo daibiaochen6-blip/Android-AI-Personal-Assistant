@@ -6,6 +6,8 @@ import com.personal.aiassistant.core.database.ReminderEntity
 import com.personal.aiassistant.domain.ReminderRepeat
 import com.personal.aiassistant.domain.ReminderStatus
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.Instant
 import java.time.ZoneId
 
@@ -13,6 +15,7 @@ class ReminderRepository(
     private val dao: ReminderDao,
     private val alarmScheduler: AlarmScheduler
 ) {
+    private val triggerMutex = Mutex()
     fun observeAll(): Flow<List<ReminderEntity>> = dao.observeAll()
 
     fun observeActive(): Flow<List<ReminderEntity>> = dao.observeActive()
@@ -123,31 +126,32 @@ class ReminderRepository(
      * Advances a reminder after it fires. Returns the reminder (with the next occurrence if
      * repeating) or null when it is no longer active / already advanced.
      */
-    suspend fun markTriggered(id: Long, now: Long = System.currentTimeMillis()): ReminderEntity? {
-        val reminder = dao.getById(id) ?: return null
-        if (reminder.status != ReminderStatus.ACTIVE) return null
-        if (reminder.nextTriggerAt > now + 2_000L) return null
-        if (reminder.repeatRule == ReminderRepeat.NONE) {
-            val completed = reminder.copy(
-                status = ReminderStatus.COMPLETED,
-                lastTriggeredAt = now,
-                nextTriggerAt = Long.MAX_VALUE
+    suspend fun markTriggered(id: Long, now: Long = System.currentTimeMillis()): ReminderEntity? =
+        triggerMutex.withLock {
+            val reminder = dao.getById(id) ?: return@withLock null
+            if (reminder.status != ReminderStatus.ACTIVE) return@withLock null
+            if (reminder.nextTriggerAt > now + 2_000L) return@withLock null
+            if (reminder.repeatRule == ReminderRepeat.NONE) {
+                val completed = reminder.copy(
+                    status = ReminderStatus.COMPLETED,
+                    lastTriggeredAt = now,
+                    nextTriggerAt = Long.MAX_VALUE
+                )
+                dao.update(completed)
+                alarmScheduler.cancel(id)
+                return@withLock completed
+            }
+            val firedAt = reminder.nextTriggerAt
+            val next = computeNextTrigger(firedAt, reminder.repeatRule, now)
+            val advanced = reminder.copy(
+                triggerAt = firedAt,
+                nextTriggerAt = next,
+                lastTriggeredAt = now
             )
-            dao.update(completed)
-            alarmScheduler.cancel(id)
-            return completed
+            dao.update(advanced)
+            alarmScheduler.schedule(advanced)
+            advanced
         }
-        val firedAt = reminder.nextTriggerAt
-        val next = computeNextTrigger(firedAt, reminder.repeatRule, now)
-        val advanced = reminder.copy(
-            triggerAt = firedAt,
-            nextTriggerAt = next,
-            lastTriggeredAt = now
-        )
-        dao.update(advanced)
-        alarmScheduler.schedule(advanced)
-        return advanced
-    }
 
     suspend fun rescheduleAll() {
         dao.getAllActive().forEach { reminder ->

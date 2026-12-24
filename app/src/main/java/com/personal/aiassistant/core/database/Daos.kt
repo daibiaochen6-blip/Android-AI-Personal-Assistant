@@ -147,3 +147,63 @@ interface WorkerRunDao {
     @Query("DELETE FROM worker_runs")
     suspend fun deleteAll()
 }
+
+@Dao
+interface MemoryDao {
+    @Query("SELECT * FROM memories ORDER BY updatedAt DESC")
+    fun observeAll(): Flow<List<MemoryEntity>>
+
+    @Query("SELECT * FROM memories ORDER BY updatedAt ASC")
+    suspend fun getAll(): List<MemoryEntity>
+
+    @Query("SELECT * FROM memories WHERE id = :id")
+    suspend fun getById(id: Long): MemoryEntity?
+
+    @Query("SELECT * FROM memories WHERE sourceConversationId = :conversationId LIMIT 1")
+    suspend fun getByConversation(conversationId: Long): MemoryEntity?
+
+    @Insert
+    suspend fun insert(memory: MemoryEntity): Long
+
+    @Update
+    suspend fun update(memory: MemoryEntity)
+
+    @Query("DELETE FROM memories WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM memories")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface WatchDao {
+    @Query("SELECT * FROM watches ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<WatchEntity>>
+
+    @Query("SELECT * FROM watches WHERE status = 'ACTIVE' ORDER BY createdAt DESC")
+    fun observeActive(): Flow<List<WatchEntity>>
+
+    @Query("SELECT * FROM watches WHERE status = 'ACTIVE' ORDER BY createdAt ASC")
+    suspend fun getAllActive(): List<WatchEntity>
+
+    @Query("SELECT * FROM watches ORDER BY createdAt DESC")
+    suspend fun getAll(): List<WatchEntity>
+
+    @Query("SELECT * FROM watches WHERE id = :id")
+    suspend fun getById(id: Long): WatchEntity?
+
+    @Query("UPDATE watches SET eventNotified = 1 WHERE id = :id AND eventNotified = 0 AND status = 'ACTIVE'")
+    suspend fun markEventNotified(id: Long): Int
+
+    @Insert
+    suspend fun insert(watch: WatchEntity): Long
+
+    @Update
+    suspend fun update(watch: WatchEntity)
+
+    @Query("DELETE FROM watches WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM watches")
+    suspend fun deleteAll()
+}

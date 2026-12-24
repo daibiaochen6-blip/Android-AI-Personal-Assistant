@@ -1,7 +1,11 @@
 package com.personal.aiassistant.ui
 
 import android.net.Uri
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -9,6 +13,7 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Mail
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -18,8 +23,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -28,10 +39,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.personal.aiassistant.AssistantApplication
+import com.personal.aiassistant.data.AppSettings
 import com.personal.aiassistant.feature.calendar.CalendarScreen
 import com.personal.aiassistant.feature.chat.ChatHomeScreen
 import com.personal.aiassistant.feature.chat.ChatRoute
 import com.personal.aiassistant.feature.inbox.InboxScreen
+import com.personal.aiassistant.feature.memory.MemoryScreen
+import com.personal.aiassistant.feature.onboarding.OnboardingScreen
 import com.personal.aiassistant.feature.settings.SettingsScreen
 import com.personal.aiassistant.feature.tools.ToolsScreen
 
@@ -40,6 +55,7 @@ private const val ROUTE_CALENDAR = "calendar"
 private const val ROUTE_INBOX = "inbox"
 private const val ROUTE_TOOLS = "tools"
 private const val ROUTE_SETTINGS = "settings"
+private const val ROUTE_MEMORY = "memory"
 
 private val topLevelRoutes = setOf(
     ROUTE_ASSISTANT, ROUTE_CALENDAR, ROUTE_INBOX, ROUTE_TOOLS, ROUTE_SETTINGS
@@ -55,9 +71,30 @@ private val bottomItems = listOf(
     BottomItem(ROUTE_SETTINGS, "设置", Icons.Rounded.Settings)
 )
 
-private fun chatDestination(conversationId: Long, prompt: String): String =
-    if (prompt.isBlank()) "chat/$conversationId"
-    else "chat/$conversationId?prompt=${Uri.encode(prompt)}"
+/** Entry point: shows OOBE on first launch, otherwise goes straight into the chat experience. */
+@Composable
+fun AppEntry(
+    openConversationId: Long?,
+    openTab: String?,
+    onNavigationHandled: () -> Unit
+) {
+    val context = LocalContext.current
+    val app = context.applicationContext as AssistantApplication
+    var settings by remember { mutableStateOf<AppSettings?>(null) }
+    LaunchedEffect(Unit) {
+        app.container.settingsRepository.settings.collect { settings = it }
+    }
+    val current = settings
+    when {
+        current == null -> {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        }
+        !current.onboardingCompleted -> OnboardingScreen()
+        else -> AssistantApp(openConversationId, openTab, onNavigationHandled)
+    }
+}
 
 @Composable
 fun AssistantApp(
@@ -68,7 +105,9 @@ fun AssistantApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showBottomBar = currentRoute == null || currentRoute in topLevelRoutes
+    val density = LocalDensity.current
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val showBottomBar = (currentRoute == null || currentRoute in topLevelRoutes) && !imeVisible
 
     val navigateTop: (String) -> Unit = { route ->
         navController.navigate(route) {
@@ -89,6 +128,9 @@ fun AssistantApp(
     }
 
     Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
@@ -107,13 +149,19 @@ fun AssistantApp(
         ) {
             composable(ROUTE_ASSISTANT) {
                 ChatHomeScreen(
-                    onOpenSettings = { navigateTop(ROUTE_SETTINGS) }
+                    onOpenSettings = { navigateTop(ROUTE_SETTINGS) },
+                    onOpenMemory = { navController.navigate(ROUTE_MEMORY) }
                 )
             }
             composable(ROUTE_CALENDAR) { CalendarScreen() }
             composable(ROUTE_INBOX) { InboxScreen() }
             composable(ROUTE_TOOLS) { ToolsScreen() }
-            composable(ROUTE_SETTINGS) { SettingsScreen() }
+            composable(ROUTE_SETTINGS) {
+                SettingsScreen(onOpenMemory = { navController.navigate(ROUTE_MEMORY) })
+            }
+            composable(ROUTE_MEMORY) {
+                MemoryScreen(onBack = { navController.popBackStack() })
+            }
             composable(
                 route = "chat/{conversationId}?prompt={prompt}",
                 arguments = listOf(
@@ -130,7 +178,8 @@ fun AssistantApp(
                     conversationId = conversationId,
                     initialPrompt = prompt,
                     onBack = { navController.popBackStack() },
-                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true } }
+                    onOpenSettings = { navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true } },
+                    onOpenMemory = { navController.navigate(ROUTE_MEMORY) }
                 )
             }
         }

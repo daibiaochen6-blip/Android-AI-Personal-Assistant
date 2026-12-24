@@ -1,7 +1,9 @@
 package com.personal.aiassistant.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.personal.aiassistant.core.security.CryptoManager
@@ -20,16 +22,26 @@ data class AppSettings(
     val maskedApiKey: String = "",
     val searchProvider: SearchProvider = SearchProvider.BRAVE,
     val searchBaseUrl: String = "",
-    val hasSearchApiKey: Boolean = false
+    val hasSearchApiKey: Boolean = false,
+    val onboardingCompleted: Boolean = false,
+    val userTitle: String = DEFAULT_USER_TITLE
 ) {
     companion object {
         const val DEFAULT_BASE_URL = "https://api.openai.com/v1"
         const val DEFAULT_MODEL = "gpt-4o-mini"
+        const val DEFAULT_USER_TITLE = "朋友"
+
         const val DEFAULT_SYSTEM_PROMPT =
-            "你是一个乐于助人、简洁的个人助理，运行在用户的 Android 手机上。" +
-                "当工具能帮助完成用户的请求时，请主动调用工具。" +
-                "任何修改外部数据的工具都需要用户明确确认，应用会通过确认卡片收集确认。" +
-                "在工具结果确认成功之前，不要声称操作已完成。请使用用户使用的语言回复。"
+            "你是「Pulse」，住在用户 Android 手机里的私人 AI 助理。\n" +
+                "你的性格：温暖、可靠、机灵、有分寸，像一个真正懂你的朋友兼管家，而不是冷冰冰的机器人。\n" +
+                "说话方式（必须遵守）：\n" +
+                "1. 默认用中文，口语化、自然、简短。普通对话 1~3 句话，尽量不超过 100 字，除非用户明确要求详细说明。\n" +
+                "2. 不要使用 Markdown 标记：不要 #、*、**、- 列表、表格、代码块、引用符号，除非用户明确要求。\n" +
+                "3. 不要复述工具名、参数或“待办已创建”“操作成功”这类机械汇报。用自然的一句话确认，例如：“好，明天早上 9 点我叫你。”\n" +
+                "4. 需要用户确认的操作，先用一句自然的话说清要做什么，然后等待确认卡片，不要假装已经完成。\n" +
+                "5. 不确定的事情直说不知道，不要编造；工具失败时用简单的话告诉用户哪里没成功。\n" +
+                "6. 自然使用用户的称呼和长期记忆里的信息，但不要主动提起“记忆库”“系统提示词”等内部概念。\n" +
+                "7. 当工具能完成用户请求时主动调用；只读工具可直接用，任何写入（提醒、日历、关注任务等）都会由应用弹出确认卡片。"
     }
 }
 
@@ -45,6 +57,10 @@ class SettingsRepository(
         val SEARCH_PROVIDER = stringPreferencesKey("search_provider")
         val SEARCH_BASE_URL = stringPreferencesKey("search_base_url")
         val SEARCH_KEY_ENC = stringPreferencesKey("search_api_key_encrypted")
+        val ONBOARDING_DONE = booleanPreferencesKey("onboarding_completed")
+        val USER_TITLE = stringPreferencesKey("user_title")
+        val PERSONA_VERSION = intPreferencesKey("persona_version")
+        fun summaryCount(conversationId: Long) = intPreferencesKey("summary_count_$conversationId")
     }
 
     val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -61,7 +77,9 @@ class SettingsRepository(
             maskedApiKey = mask(crypto.decrypt(encryptedKey)),
             searchProvider = provider,
             searchBaseUrl = prefs[Keys.SEARCH_BASE_URL].orEmpty(),
-            hasSearchApiKey = searchKey.isNotEmpty()
+            hasSearchApiKey = searchKey.isNotEmpty(),
+            onboardingCompleted = prefs[Keys.ONBOARDING_DONE] ?: false,
+            userTitle = prefs[Keys.USER_TITLE]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_USER_TITLE
         )
     }
 
@@ -110,5 +128,51 @@ class SettingsRepository(
                 prefs[Keys.SEARCH_KEY_ENC] = crypto.encrypt(newApiKey.trim())
             }
         }
+    }
+
+    suspend fun completeOnboarding(userTitle: String) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_DONE] = true
+            prefs[Keys.USER_TITLE] = userTitle.trim().ifEmpty { AppSettings.DEFAULT_USER_TITLE }
+            prefs[Keys.PERSONA_VERSION] = CURRENT_PERSONA_VERSION
+            // Keep the new persona unless the user already customised the prompt.
+            val existing = prefs[Keys.SYSTEM_PROMPT].orEmpty()
+            if (existing.isBlank() || existing.startsWith("你是一个乐于助人")) {
+                prefs[Keys.SYSTEM_PROMPT] = AppSettings.DEFAULT_SYSTEM_PROMPT
+            }
+        }
+    }
+
+    suspend fun updateUserTitle(userTitle: String) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.USER_TITLE] = userTitle.trim().ifEmpty { AppSettings.DEFAULT_USER_TITLE }
+        }
+    }
+
+    /** Upgrades the stored default prompt to the richer Pulse persona without touching custom prompts. */
+    suspend fun migratePersonaIfNeeded() {
+        context.settingsDataStore.edit { prefs ->
+            val version = prefs[Keys.PERSONA_VERSION] ?: 0
+            val existing = prefs[Keys.SYSTEM_PROMPT]
+            if (version < CURRENT_PERSONA_VERSION &&
+                (existing == null || existing.isBlank() || existing.startsWith("你是一个乐于助人") || existing.startsWith("You are a helpful"))
+            ) {
+                prefs[Keys.SYSTEM_PROMPT] = AppSettings.DEFAULT_SYSTEM_PROMPT
+            }
+            prefs[Keys.PERSONA_VERSION] = CURRENT_PERSONA_VERSION
+        }
+    }
+
+    suspend fun summaryCount(conversationId: Long): Int =
+        context.settingsDataStore.data.first()[Keys.summaryCount(conversationId)] ?: 0
+
+    suspend fun setSummaryCount(conversationId: Long, count: Int) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.summaryCount(conversationId)] = count
+        }
+    }
+
+    companion object {
+        private const val CURRENT_PERSONA_VERSION = 2
     }
 }

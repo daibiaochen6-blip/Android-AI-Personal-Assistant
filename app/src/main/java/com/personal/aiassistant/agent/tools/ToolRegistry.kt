@@ -6,6 +6,7 @@ import com.personal.aiassistant.core.network.ToolSpec
 import com.personal.aiassistant.data.CalendarRepository
 import com.personal.aiassistant.data.ReminderRepository
 import com.personal.aiassistant.data.SettingsRepository
+import com.personal.aiassistant.data.WatchRepository
 import com.personal.aiassistant.data.email.EmailRepository
 import com.personal.aiassistant.domain.ToolResult
 import kotlinx.serialization.json.Json
@@ -16,6 +17,7 @@ import kotlinx.serialization.json.jsonObject
 data class ToolContext(
     val appContext: Context,
     val reminderRepository: ReminderRepository,
+    val watchRepository: WatchRepository,
     val calendarRepository: CalendarRepository,
     val searchClient: SearchClient,
     val emailRepository: EmailRepository,
@@ -23,11 +25,12 @@ data class ToolContext(
 )
 
 enum class ToolCategory(val label: String) {
-    REMINDER("Reminders"),
-    CALENDAR("Calendar"),
-    SEARCH("Web"),
-    EMAIL("Email"),
-    TIME("Time")
+    REMINDER("提醒"),
+    CALENDAR("日历"),
+    SEARCH("联网"),
+    EMAIL("邮箱"),
+    TIME("时间"),
+    WATCH("主动关注")
 }
 
 interface AgentTool {

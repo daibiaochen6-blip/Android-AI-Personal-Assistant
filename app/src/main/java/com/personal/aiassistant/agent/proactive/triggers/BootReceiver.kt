@@ -24,6 +24,7 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 app.container.reminderRepository.rescheduleAll()
+                app.container.watchRepository.rescheduleAll()
                 ProactiveWorkScheduler.scheduleAll(app)
             } finally {
                 pendingResult.finish()

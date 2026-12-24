@@ -72,6 +72,7 @@ class ChatViewModel(
         job = viewModelScope.launch {
             try {
                 engine.sendUserMessage(conversationId, trimmed) { event -> handleEvent(event) }
+                scheduleMemoryUpdate()
             } catch (e: CancellationException) {
                 withContext(NonCancellable) {
                     engine.recordCancelled(conversationId, _uiState.value.streamingText)
@@ -90,6 +91,7 @@ class ChatViewModel(
         job = viewModelScope.launch {
             try {
                 engine.confirmAction(conversationId, actionId) { event -> handleEvent(event) }
+                scheduleMemoryUpdate()
             } catch (e: CancellationException) {
                 withContext(NonCancellable) {
                     engine.recordCancelled(conversationId, _uiState.value.streamingText)
@@ -108,6 +110,7 @@ class ChatViewModel(
         job = viewModelScope.launch {
             try {
                 engine.rejectAction(conversationId, actionId) { event -> handleEvent(event) }
+                scheduleMemoryUpdate()
             } catch (e: CancellationException) {
                 withContext(NonCancellable) {
                     engine.recordCancelled(conversationId, _uiState.value.streamingText)
@@ -122,6 +125,12 @@ class ChatViewModel(
 
     fun stopGeneration() {
         job?.cancel()
+    }
+
+    private fun scheduleMemoryUpdate() {
+        viewModelScope.launch {
+            runCatching { container.memoryManager.maybeSummarize(conversationId) }
+        }
     }
 
     private fun handleEvent(event: AgentEvent) {

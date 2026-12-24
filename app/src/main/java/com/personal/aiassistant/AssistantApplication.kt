@@ -25,7 +25,9 @@ class AssistantApplication : Application() {
         ProactiveWorkScheduler.scheduleAll(this)
 
         appScope.launch {
+            runCatching { container.settingsRepository.migratePersonaIfNeeded() }
             runCatching { container.reminderRepository.rescheduleAll() }
+            runCatching { container.watchRepository.rescheduleAll() }
         }
 
         taskWatcher = InternalTaskWatcher(

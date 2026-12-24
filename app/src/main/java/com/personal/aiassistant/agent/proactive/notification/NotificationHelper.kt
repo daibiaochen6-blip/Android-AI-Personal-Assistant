@@ -15,7 +15,9 @@ import androidx.core.content.ContextCompat
 import com.personal.aiassistant.MainActivity
 import com.personal.aiassistant.R
 import com.personal.aiassistant.agent.proactive.triggers.ReminderActionReceiver
+import com.personal.aiassistant.agent.proactive.triggers.WatchActionReceiver
 import com.personal.aiassistant.core.database.ReminderEntity
+import com.personal.aiassistant.core.database.WatchEntity
 import com.personal.aiassistant.domain.CalendarEvent
 import com.personal.aiassistant.domain.ReminderRepeat
 import java.time.Instant
@@ -27,12 +29,16 @@ object NotificationHelper {
     const val CHANNEL_PROACTIVE = "proactive"
     const val CHANNEL_CALENDAR = "calendar"
     const val CHANNEL_BACKGROUND = "background"
+    const val CHANNEL_LIVE = "live_updates"
 
     const val EXTRA_OPEN_CONVERSATION_ID = "open_conversation_id"
     const val EXTRA_OPEN_TAB = "open_tab"
 
     private const val REMINDER_NOTIFICATION_BASE = 10_000
     private const val CALENDAR_NOTIFICATION_BASE = 20_000
+    private const val LIVE_WATCH_BASE = 30_000
+    private const val WATCH_EVENT_BASE = 40_000
+    private const val WATCH_UPDATE_BASE = 50_000
 
     private val timeFormatter = DateTimeFormatter.ofPattern("M月d日 EEE HH:mm", java.util.Locale.CHINA)
 
@@ -70,10 +76,20 @@ object NotificationHelper {
         ).apply {
             description = "后台任务的低优先级状态通知。"
         }
+        val live = NotificationChannel(
+            CHANNEL_LIVE,
+            "实况提醒",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "正在关注的活动的常驻实况提醒（只用于少数重要关注项，不会把所有通知都放进来）。"
+            setShowBadge(false)
+            setSound(null, null)
+        }
         manager.createNotificationChannel(reminders)
         manager.createNotificationChannel(proactive)
         manager.createNotificationChannel(calendar)
         manager.createNotificationChannel(background)
+        manager.createNotificationChannel(live)
     }
 
     fun canPostNotifications(context: Context): Boolean {
@@ -158,6 +174,140 @@ object NotificationHelper {
         NotificationManagerCompat.from(context).notify(
             CALENDAR_NOTIFICATION_BASE + (event.id % 5_000_000L).toInt(),
             notification
+        )
+    }
+
+    // ---------- 实况提醒（仅用于主动关注 / watch 项，不会把所有通知都变成实况） ----------
+
+    fun liveWatchNotificationId(watchId: Long): Int =
+        LIVE_WATCH_BASE + (watchId % 5_000_000L).toInt()
+
+    fun watchEventNotificationId(watchId: Long): Int =
+        WATCH_EVENT_BASE + (watchId % 5_000_000L).toInt()
+
+    fun showLiveWatchStatus(context: Context, watch: WatchEntity) {
+        ensureChannels(context)
+        if (!canPostNotifications(context)) return
+        val timeText = watch.eventAt?.let {
+            Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(timeFormatter)
+        } ?: "持续关注中"
+        val body = buildString {
+            append(timeText)
+            if (watch.location.isNotBlank()) append(" · ${watch.location}")
+            if (watch.details.isNotBlank()) append("\n${watch.details.take(120)}")
+        }
+        val openIntent = openAppIntent(
+            context = context,
+            conversationId = watch.conversationId,
+            tab = null,
+            requestCode = liveWatchNotificationId(watch.id)
+        )
+        val cancelIntent = watchActionIntent(
+            context, watch.id, WatchActionReceiver.ACTION_CANCEL_WATCH
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_LIVE)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("实况 · 正在关注「${watch.topic}」")
+            .setContentText(body.replace("\n", " · "))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_EVENT)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setContentIntent(openIntent)
+            .addAction(0, "取消关注", cancelIntent)
+            .build()
+        NotificationManagerCompat.from(context).notify(liveWatchNotificationId(watch.id), notification)
+    }
+
+    fun cancelLiveWatchStatus(context: Context, watchId: Long) {
+        NotificationManagerCompat.from(context).cancel(liveWatchNotificationId(watchId))
+    }
+
+    fun cancelWatchNotifications(context: Context, watchId: Long) {
+        NotificationManagerCompat.from(context).cancel(liveWatchNotificationId(watchId))
+        NotificationManagerCompat.from(context).cancel(watchEventNotificationId(watchId))
+    }
+
+    fun showWatchEventNotification(context: Context, watch: WatchEntity, message: String) {
+        ensureChannels(context)
+        if (!canPostNotifications(context)) return
+        cancelLiveWatchStatus(context, watch.id)
+        val finalMessage = message.ifBlank { buildStoredWatchMessage(watch) }
+        val openIntent = openAppIntent(
+            context = context,
+            conversationId = watch.conversationId,
+            tab = null,
+            requestCode = watchEventNotificationId(watch.id)
+        )
+        val ackIntent = watchActionIntent(
+            context, watch.id, WatchActionReceiver.ACTION_ACK_WATCH
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("📍 ${watch.topic}")
+            .setContentText(finalMessage.replace("\n", " "))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(finalMessage))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .addAction(0, "知道了", ackIntent)
+            .build()
+        NotificationManagerCompat.from(context).notify(watchEventNotificationId(watch.id), notification)
+    }
+
+    fun showWatchUpdateNotification(context: Context, watch: WatchEntity, message: String) {
+        ensureChannels(context)
+        if (!canPostNotifications(context)) return
+        val openIntent = openAppIntent(
+            context = context,
+            conversationId = watch.conversationId,
+            tab = null,
+            requestCode = WATCH_UPDATE_BASE + (watch.id % 5_000_000L).toInt()
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_PROACTIVE)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("关注更新 · ${watch.topic}")
+            .setContentText(message.replace("\n", " "))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .build()
+        NotificationManagerCompat.from(context).notify(
+            WATCH_UPDATE_BASE + (watch.id % 5_000_000L).toInt(),
+            notification
+        )
+    }
+
+    fun buildStoredWatchMessage(watch: WatchEntity): String = buildString {
+        val timeText = watch.eventAt?.let {
+            Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(timeFormatter)
+        }
+        if (timeText != null) append("「${watch.topic}」现在开始啦（$timeText）")
+        else append("你关注的事件有消息了：「${watch.topic}」")
+        if (watch.location.isNotBlank()) append("，地点在${watch.location}")
+        append("。")
+        if (watch.details.isNotBlank()) append(watch.details.take(180))
+        else if (watch.instruction.isNotBlank()) append(watch.instruction.take(120))
+        if (watch.url.isNotBlank()) append(" 详情：${watch.url}")
+    }
+
+    private fun watchActionIntent(context: Context, watchId: Long, action: String): PendingIntent {
+        val suffix = if (action == WatchActionReceiver.ACTION_CANCEL_WATCH) "cancel" else "ack"
+        val intent = Intent(context, WatchActionReceiver::class.java).apply {
+            this.action = action
+            data = Uri.parse("pulse-assistant://watch-action/$watchId/$suffix")
+            putExtra(WatchActionReceiver.EXTRA_WATCH_ID, watchId)
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            (watchId.toString() + "watch" + suffix).hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
 

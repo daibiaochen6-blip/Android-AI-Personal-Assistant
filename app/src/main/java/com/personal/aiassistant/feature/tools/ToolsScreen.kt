@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,6 +49,8 @@ import com.personal.aiassistant.agent.tools.ToolCategory
 import com.personal.aiassistant.agent.proactive.workers.CalendarCheckWorker
 import com.personal.aiassistant.agent.proactive.workers.EmailCheckWorker
 import com.personal.aiassistant.agent.proactive.workers.ReminderCheckWorker
+import com.personal.aiassistant.agent.proactive.workers.WatchCheckWorker
+import com.personal.aiassistant.agent.proactive.workers.WatchWorker
 import com.personal.aiassistant.ui.components.ExpressiveCard
 import com.personal.aiassistant.ui.components.IconBubble
 import com.personal.aiassistant.ui.components.PillBadge
@@ -78,6 +81,7 @@ private fun categoryIcon(category: ToolCategory): ImageVector = when (category) 
     ToolCategory.SEARCH -> Icons.Rounded.Search
     ToolCategory.EMAIL -> Icons.Rounded.Email
     ToolCategory.TIME -> Icons.Rounded.Schedule
+    ToolCategory.WATCH -> Icons.Rounded.Visibility
 }
 
 private fun categoryLabel(category: ToolCategory): String = when (category) {
@@ -86,12 +90,15 @@ private fun categoryLabel(category: ToolCategory): String = when (category) {
     ToolCategory.SEARCH -> "联网"
     ToolCategory.EMAIL -> "邮箱"
     ToolCategory.TIME -> "时间"
+    ToolCategory.WATCH -> "主动关注"
 }
 
 private fun workerLabel(name: String): String = when (name) {
     ReminderCheckWorker.WORK_NAME -> "提醒补漏检查"
     CalendarCheckWorker.WORK_NAME -> "日历临期检查"
     EmailCheckWorker.WORK_NAME -> "邮箱检查"
+    WatchCheckWorker.WORK_NAME -> "主动关注巡检"
+    WatchWorker.WORK_NAME -> "主动关注执行"
     else -> name.replace('_', ' ')
 }
 
