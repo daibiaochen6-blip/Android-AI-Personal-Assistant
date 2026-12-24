@@ -24,7 +24,8 @@ data class AppSettings(
     val searchBaseUrl: String = "",
     val hasSearchApiKey: Boolean = false,
     val onboardingCompleted: Boolean = false,
-    val userTitle: String = DEFAULT_USER_TITLE
+    val userTitle: String = DEFAULT_USER_TITLE,
+    val guardEnabled: Boolean = true
 ) {
     companion object {
         const val DEFAULT_BASE_URL = "https://api.openai.com/v1"
@@ -60,6 +61,7 @@ class SettingsRepository(
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_completed")
         val USER_TITLE = stringPreferencesKey("user_title")
         val PERSONA_VERSION = intPreferencesKey("persona_version")
+        val GUARD_ENABLED = booleanPreferencesKey("background_guard_enabled")
         fun summaryCount(conversationId: Long) = intPreferencesKey("summary_count_$conversationId")
     }
 
@@ -79,7 +81,8 @@ class SettingsRepository(
             searchBaseUrl = prefs[Keys.SEARCH_BASE_URL].orEmpty(),
             hasSearchApiKey = searchKey.isNotEmpty(),
             onboardingCompleted = prefs[Keys.ONBOARDING_DONE] ?: false,
-            userTitle = prefs[Keys.USER_TITLE]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_USER_TITLE
+            userTitle = prefs[Keys.USER_TITLE]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_USER_TITLE,
+            guardEnabled = prefs[Keys.GUARD_ENABLED] ?: true
         )
     }
 
@@ -148,6 +151,13 @@ class SettingsRepository(
             prefs[Keys.USER_TITLE] = userTitle.trim().ifEmpty { AppSettings.DEFAULT_USER_TITLE }
         }
     }
+
+    suspend fun setGuardEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { prefs -> prefs[Keys.GUARD_ENABLED] = enabled }
+    }
+
+    suspend fun isGuardEnabled(): Boolean =
+        context.settingsDataStore.data.first()[Keys.GUARD_ENABLED] ?: true
 
     /** Upgrades the stored default prompt to the richer Pulse persona without touching custom prompts. */
     suspend fun migratePersonaIfNeeded() {

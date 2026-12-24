@@ -37,8 +37,10 @@ class AlarmScheduler(private val context: Context) {
         scheduleBackup(reminder.id, triggerAt)
         return try {
             if (canScheduleExact()) {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
-                ScheduleResult(scheduled = true, exact = true, message = "Exact alarm scheduled")
+                // setAlarmClock is treated as a real alarm by the system and most OEM ROMs:
+                // it wakes from Doze, survives swiping the task away and shows an alarm icon.
+                alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAt, null), pendingIntent)
+                ScheduleResult(scheduled = true, exact = true, message = "Alarm clock scheduled")
             } else {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
                 ScheduleResult(

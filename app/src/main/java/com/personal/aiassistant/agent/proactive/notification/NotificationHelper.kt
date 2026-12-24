@@ -14,6 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.personal.aiassistant.MainActivity
 import com.personal.aiassistant.R
+import com.personal.aiassistant.agent.proactive.guard.ProactiveGuardService
 import com.personal.aiassistant.agent.proactive.triggers.ReminderActionReceiver
 import com.personal.aiassistant.agent.proactive.triggers.WatchActionReceiver
 import com.personal.aiassistant.core.database.ReminderEntity
@@ -30,6 +31,8 @@ object NotificationHelper {
     const val CHANNEL_CALENDAR = "calendar"
     const val CHANNEL_BACKGROUND = "background"
     const val CHANNEL_LIVE = "live_updates"
+    const val CHANNEL_GUARD = "background_guard"
+    const val GUARD_NOTIFICATION_ID = 9901
 
     const val EXTRA_OPEN_CONVERSATION_ID = "open_conversation_id"
     const val EXTRA_OPEN_TAB = "open_tab"
@@ -85,11 +88,77 @@ object NotificationHelper {
             setShowBadge(false)
             setSound(null, null)
         }
+        val guard = NotificationChannel(
+            CHANNEL_GUARD,
+            "后台守护",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "保持 Pulse 在后台存活，划掉最近任务后仍尽量准时触发提醒（可随时在设置中关闭）。"
+            setShowBadge(false)
+            setSound(null, null)
+        }
         manager.createNotificationChannel(reminders)
         manager.createNotificationChannel(proactive)
         manager.createNotificationChannel(calendar)
         manager.createNotificationChannel(background)
         manager.createNotificationChannel(live)
+        manager.createNotificationChannel(guard)
+    }
+
+    fun buildGuardNotification(context: Context): android.app.Notification {
+        val openIntent = openAppIntent(
+            context = context,
+            conversationId = null,
+            tab = "settings",
+            requestCode = GUARD_NOTIFICATION_ID
+        )
+        val stopIntent = PendingIntent.getService(
+            context,
+            GUARD_NOTIFICATION_ID + 1,
+            Intent(context, ProactiveGuardService::class.java).apply {
+                action = ProactiveGuardService.ACTION_STOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(context, CHANNEL_GUARD)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Pulse 正在守护提醒")
+            .setContentText("划掉后台也会尽量准时提醒 · 点击查看可靠性设置")
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setContentIntent(openIntent)
+            .addAction(0, "停止守护", stopIntent)
+            .build()
+    }
+
+    fun notifyGuard(context: Context) {
+        if (!canPostNotifications(context)) return
+        NotificationManagerCompat.from(context).notify(GUARD_NOTIFICATION_ID, buildGuardNotification(context))
+    }
+
+    fun showTestNotification(context: Context): Boolean {
+        ensureChannels(context)
+        if (!canPostNotifications(context)) return false
+        val openIntent = openAppIntent(
+            context = context,
+            conversationId = null,
+            tab = "settings",
+            requestCode = 70_001
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("测试提醒")
+            .setContentText("看到这条，说明通知工作正常，到点我也会这样叫你。")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .build()
+        NotificationManagerCompat.from(context).notify(70_001, notification)
+        return true
     }
 
     fun canPostNotifications(context: Context): Boolean {

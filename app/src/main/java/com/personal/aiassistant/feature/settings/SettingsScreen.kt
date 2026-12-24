@@ -1,15 +1,17 @@
 package com.personal.aiassistant.feature.settings
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,28 +26,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -66,43 +47,55 @@ import com.personal.aiassistant.agent.proactive.notification.NotificationHelper
 import com.personal.aiassistant.domain.ProviderPresets
 import com.personal.aiassistant.domain.SearchProvider
 import com.personal.aiassistant.ui.components.ConfirmDialog
-import com.personal.aiassistant.ui.components.ExpressiveCard
-import com.personal.aiassistant.ui.components.InfoRow
-import com.personal.aiassistant.ui.components.SectionHeader
-import com.personal.aiassistant.ui.components.StatusPill
-import com.personal.aiassistant.ui.theme.AppShapes
+import com.personal.aiassistant.ui.components.InfoLine
+import com.personal.aiassistant.ui.components.PrimaryButton
+import com.personal.aiassistant.ui.components.ScreenHeader
+import com.personal.aiassistant.ui.components.SecondaryButton
+import com.personal.aiassistant.ui.components.SectionLabel
+import com.personal.aiassistant.ui.components.SuccessLine
+import com.personal.aiassistant.ui.components.UiCard
+import com.personal.aiassistant.ui.components.UiChip
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Switch
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+private fun isIgnoringBattery(context: Context): Boolean {
+    val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    return pm.isIgnoringBatteryOptimizations(context.packageName)
+}
+
+private fun canScheduleExact(context: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+        (context.getSystemService(android.app.AlarmManager::class.java)?.canScheduleExactAlarms() ?: true)
 
 @Composable
-fun SettingsScreen(onOpenMemory: () -> Unit = {}, vm: SettingsViewModel = viewModel()) {
+fun SettingsScreen(
+    onOpenMemory: () -> Unit = {},
+    onOpenTools: () -> Unit = {},
+    onOpenInbox: () -> Unit = {},
+    vm: SettingsViewModel = viewModel()
+) {
     val context = LocalContext.current
     val settings by vm.settings.collectAsStateWithLifecycle()
     val uiState by vm.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
 
     var notificationsEnabled by remember { mutableStateOf(NotificationHelper.canPostNotifications(context)) }
-    var exactAlarmsAllowed by remember {
-        mutableStateOf(
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                (context.getSystemService(android.app.AlarmManager::class.java)?.canScheduleExactAlarms() ?: true)
-        )
-    }
+    var exactAlarmsAllowed by remember { mutableStateOf(canScheduleExact(context)) }
+    var batteryUnrestricted by remember { mutableStateOf(isIgnoringBattery(context)) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { notificationsEnabled = NotificationHelper.canPostNotifications(context) }
+    ) {
+        notificationsEnabled = NotificationHelper.canPostNotifications(context)
+        vm.sendTestNotification()
+    }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         notificationsEnabled = NotificationHelper.canPostNotifications(context)
-        exactAlarmsAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            (context.getSystemService(android.app.AlarmManager::class.java)?.canScheduleExactAlarms() ?: true)
-    }
-
-    LaunchedEffect(uiState.message) {
-        val message = uiState.message
-        if (message != null) {
-            snackbarHostState.showSnackbar(message)
-            vm.consumeMessage()
-        }
+        exactAlarmsAllowed = canScheduleExact(context)
+        batteryUnrestricted = isIgnoringBattery(context)
     }
 
     var selectedPresetId by remember { mutableStateOf("custom") }
@@ -139,499 +132,423 @@ fun SettingsScreen(onOpenMemory: () -> Unit = {}, vm: SettingsViewModel = viewMo
     val preset = ProviderPresets.byId(selectedPresetId)
     val suggestedModels = (preset.models + uiState.fetchedModels).distinct()
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            item(key = "header") {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item(key = "header") {
+            ScreenHeader(
+                title = "我的",
+                subtitle = "提醒可靠性、模型与本地数据",
+                icon = Icons.Rounded.Person
+            )
+        }
+
+        uiState.message?.let { message ->
+            item(key = "message") {
+                UiCard(
+                    color = MiuixTheme.colorScheme.tertiaryContainer,
+                    contentPadding = 12.dp,
+                    onClick = { vm.consumeMessage() }
+                ) {
+                    Text(
+                        text = message,
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onTertiaryContainer
+                    )
+                }
+            }
+        }
+
+        // ---------- 提醒可靠性 ----------
+        item(key = "reliability_header") { SectionLabel("提醒可靠性（划掉后台也要能收到提醒）") }
+        item(key = "reliability_card") {
+            UiCard(modifier = Modifier.fillMaxWidth()) {
+                InfoLine(
+                    label = "通知权限",
+                    value = if (notificationsEnabled) "已开启" else "未开启",
+                    valueColor = if (notificationsEnabled) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onBackgroundVariant
+                )
+                if (!notificationsEnabled) {
+                    SecondaryButton(
+                        text = "开启通知权限",
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    )
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                InfoLine(
+                    label = "精确闹钟",
+                    value = if (exactAlarmsAllowed) "已允许" else "未允许",
+                    valueColor = if (exactAlarmsAllowed) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onBackgroundVariant
+                )
+                if (!exactAlarmsAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    SecondaryButton(
+                        text = "允许精确闹钟",
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                InfoLine(
+                    label = "电池优化",
+                    value = if (batteryUnrestricted) "无限制" else "可能限制后台",
+                    valueColor = if (batteryUnrestricted) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onBackgroundVariant
+                )
+                if (!batteryUnrestricted) {
+                    SecondaryButton(
+                        text = "设为无限制（忽略电池优化）",
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            }.onFailure {
+                                runCatching {
+                                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("设置", style = MaterialTheme.typography.displayMedium)
                         Text(
-                            "本地优先 · 自带密钥 · 加密存储",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            "后台守护",
+                            style = MiuixTheme.textStyles.body1,
+                            color = MiuixTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            "常驻保活，划掉最近任务后也尽量准时提醒",
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
                     }
-                    Surface(
-                        shape = AppShapes.chip,
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Icon(
-                            Icons.Rounded.Settings,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier
-                                .padding(14.dp)
-                                .size(24.dp)
-                        )
-                    }
+                    Spacer(Modifier.width(8.dp))
+                    Switch(
+                        checked = settings.guardEnabled,
+                        onCheckedChange = { vm.setGuardEnabled(it) }
+                    )
                 }
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryButton(
+                        text = "发送测试通知",
+                        onClick = { vm.sendTestNotification() },
+                        modifier = Modifier.weight(1f)
+                    )
+                    SecondaryButton(
+                        text = "自启动 / 应用详情",
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "如果划掉后台后收不到提醒：点“自启动 / 应用详情”，在省电策略里选择“无限制”并允许自启动；" +
+                        "在多任务界面把 Pulse 下拉锁定。不同品牌（小米/OPPO/vivo/华为）叫法略有不同。",
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
             }
+        }
 
-            item(key = "api_header") { SectionHeader("AI 服务商（OpenAI 兼容协议）") }
-            item(key = "api_card") {
-                ExpressiveCard(shape = AppShapes.card) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+        // ---------- AI 模型 ----------
+        item(key = "api_header") { SectionLabel("AI 模型（自带 Key）") }
+        item(key = "api_card") {
+            UiCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "选择服务商",
+                        style = MiuixTheme.textStyles.title4,
+                        color = MiuixTheme.colorScheme.onSurface
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(8.dp))
-                            Text("选择服务商与模型", style = MaterialTheme.typography.titleMedium)
+                        ProviderPresets.all.forEach { item ->
+                            UiChip(
+                                text = item.name,
+                                selected = selectedPresetId == item.id,
+                                onClick = {
+                                    selectedPresetId = item.id
+                                    if (item.baseUrl.isNotBlank()) baseUrl = item.baseUrl
+                                    if (item.defaultModel.isNotBlank()) model = item.defaultModel
+                                }
+                            )
                         }
+                    }
+                    if (preset.hint.isNotBlank()) {
+                        Text(
+                            preset.hint,
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+                    TextField(
+                        value = baseUrl,
+                        onValueChange = { baseUrl = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "Base URL",
+                        useLabelAsPlaceholder = true,
+                        singleLine = true
+                    )
+                    TextField(
+                        value = model,
+                        onValueChange = { model = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "模型名称（必须与服务商完全一致）",
+                        useLabelAsPlaceholder = true,
+                        singleLine = true
+                    )
+                    if (suggestedModels.isNotEmpty()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            ProviderPresets.all.forEach { item ->
-                                FilterChip(
-                                    selected = selectedPresetId == item.id,
-                                    onClick = {
-                                        selectedPresetId = item.id
-                                        if (item.baseUrl.isNotBlank()) baseUrl = item.baseUrl
-                                        if (item.defaultModel.isNotBlank()) model = item.defaultModel
-                                    },
-                                    label = { Text(item.name) },
-                                    shape = AppShapes.pill
+                            suggestedModels.forEach { candidate ->
+                                UiChip(
+                                    text = candidate,
+                                    selected = model.trim() == candidate,
+                                    onClick = { model = candidate }
                                 )
-                            }
-                        }
-                        if (preset.hint.isNotBlank()) {
-                            Text(
-                                preset.hint,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        OutlinedTextField(
-                            value = baseUrl,
-                            onValueChange = { baseUrl = it },
-                            label = { Text("Base URL") },
-                            supportingText = { Text("一般以 /v1 结尾，例如 https://api.deepseek.com/v1") },
-                            singleLine = true,
-                            shape = AppShapes.field,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = model,
-                            onValueChange = { model = it },
-                            label = { Text("模型名称") },
-                            supportingText = { Text("必须与服务商支持的名称完全一致（区分大小写、不要有多余空格）") },
-                            singleLine = true,
-                            shape = AppShapes.field,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (suggestedModels.isNotEmpty()) {
-                            Text(
-                                text = if (uiState.fetchedModels.isNotEmpty()) "可选模型（含接口返回的列表）" else "常见模型（点击选用，也可手动输入）",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                suggestedModels.forEach { candidate ->
-                                    FilterChip(
-                                        selected = model.trim() == candidate,
-                                        onClick = { model = candidate },
-                                        label = { Text(candidate) },
-                                        shape = AppShapes.pill
-                                    )
-                                }
-                            }
-                            if (uiState.fetchedModels.isEmpty() && model.trim().isNotBlank() && preset.models.isNotEmpty() && model.trim() !in preset.models) {
-                                Text(
-                                    "当前模型名不在常见列表中，若对话报 HTTP 400，请点击下方“获取模型列表”选择服务端真正支持的模型。",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
-                        }
-                        FilledTonalButton(
-                            onClick = { vm.fetchModels(baseUrl, apiKeyInput) },
-                            enabled = !uiState.fetchingModels && baseUrl.isNotBlank(),
-                            shape = AppShapes.pill,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            if (uiState.fetchingModels) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(8.dp))
-                            }
-                            Text(if (uiState.fetchingModels) "正在获取模型列表…" else "获取模型列表（/models）")
-                        }
-                        if (uiState.modelMessage.isNotBlank()) {
-                            Surface(
-                                shape = AppShapes.chip,
-                                color = if (uiState.modelSuccess) MaterialTheme.colorScheme.secondaryContainer
-                                else MaterialTheme.colorScheme.errorContainer,
-                                contentColor = if (uiState.modelSuccess) MaterialTheme.colorScheme.onSecondaryContainer
-                                else MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        if (uiState.modelSuccess) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(uiState.modelMessage, style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                        OutlinedTextField(
-                            value = apiKeyInput,
-                            onValueChange = { apiKeyInput = it },
-                            label = { Text("API Key") },
-                            placeholder = {
-                                Text(
-                                    when {
-                                        settings.hasApiKey -> "已保存 ${settings.maskedApiKey}，留空表示不修改"
-                                        preset.requiresApiKey -> "sk-…（将加密保存）"
-                                        else -> "本地服务可留空"
-                                    }
-                                )
-                            },
-                            visualTransformation = PasswordVisualTransformation(),
-                            singleLine = true,
-                            shape = AppShapes.field,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = systemPrompt,
-                            onValueChange = { systemPrompt = it },
-                            label = { Text("系统提示词") },
-                            minLines = 3,
-                            maxLines = 6,
-                            shape = AppShapes.field,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    vm.saveApiSettings(baseUrl, model, systemPrompt, apiKeyInput)
-                                    apiKeyInput = ""
-                                },
-                                shape = AppShapes.pill,
-                                modifier = Modifier.weight(1f)
-                            ) { Text("保存") }
-                            FilledTonalButton(
-                                onClick = { vm.testConnection(baseUrl, apiKeyInput) },
-                                enabled = !uiState.testing,
-                                shape = AppShapes.pill,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                if (uiState.testing) {
-                                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                    Spacer(Modifier.width(8.dp))
-                                }
-                                Text(if (uiState.testing) "测试中…" else "测试连接")
-                            }
-                        }
-                        uiState.testSuccess?.let { success ->
-                            Surface(
-                                shape = AppShapes.chip,
-                                color = if (success) MaterialTheme.colorScheme.secondaryContainer
-                                else MaterialTheme.colorScheme.errorContainer,
-                                contentColor = if (success) MaterialTheme.colorScheme.onSecondaryContainer
-                                else MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        if (success) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(uiState.testMessage, style = MaterialTheme.typography.bodySmall)
-                                }
-                            }
-                        }
-                        if (settings.hasApiKey) {
-                            TextButton(onClick = { vm.clearApiKey() }, shape = AppShapes.pill) {
-                                Text("移除已保存的密钥", color = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.Top) {
-                            Icon(
-                                Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .padding(top = 2.dp)
-                                    .size(16.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                "密钥使用 Android Keystore（AES-GCM）加密，仅保存在本机，不会写入日志。",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            item(key = "search_header") { SectionHeader("联网搜索服务") }
-            item(key = "search_card") {
-                ExpressiveCard(shape = AppShapes.card) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.width(8.dp))
-                            Text("使用你自己的搜索 API", style = MaterialTheme.typography.titleMedium)
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            SearchProvider.entries.forEach { provider ->
-                                FilterChip(
-                                    selected = searchProvider == provider,
-                                    onClick = { searchProvider = provider },
-                                    label = { Text(provider.label) },
-                                    shape = AppShapes.pill
-                                )
-                            }
-                        }
-                        if (searchProvider == SearchProvider.CUSTOM) {
-                            OutlinedTextField(
-                                value = searchBaseUrl,
-                                onValueChange = { searchBaseUrl = it },
-                                label = { Text("自定义搜索接口 URL") },
-                                supportingText = { Text("支持 {query} 占位符；否则自动追加 ?q= 参数") },
-                                singleLine = true,
-                                shape = AppShapes.field,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        OutlinedTextField(
-                            value = searchKeyInput,
-                            onValueChange = { searchKeyInput = it },
-                            label = { Text("搜索 API Key") },
-                            placeholder = {
-                                Text(
-                                    if (settings.hasSearchApiKey) "已保存，留空表示不修改"
-                                    else "将加密保存"
-                                )
-                            },
-                            visualTransformation = PasswordVisualTransformation(),
-                            singleLine = true,
-                            shape = AppShapes.field,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Button(
-                                onClick = {
-                                    vm.saveSearchSettings(searchProvider, searchBaseUrl, searchKeyInput)
-                                    searchKeyInput = ""
-                                },
-                                shape = AppShapes.pill,
-                                modifier = Modifier.weight(1f)
-                            ) { Text("保存搜索配置") }
-                            if (settings.hasSearchApiKey) {
-                                OutlinedButton(
-                                    onClick = { vm.clearSearchKey() },
-                                    shape = AppShapes.pill,
-                                    modifier = Modifier.weight(1f)
-                                ) { Text("移除密钥") }
                             }
                         }
                     }
-                }
-            }
-
-            item(key = "proactive_header") { SectionHeader("通知与后台运行") }
-            item(key = "proactive_card") {
-                ExpressiveCard(shape = AppShapes.card) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatusPill(
-                                active = notificationsEnabled,
-                                activeText = "通知已开启",
-                                inactiveText = "通知被屏蔽"
-                            )
-                            StatusPill(
-                                active = exactAlarmsAllowed,
-                                activeText = "精确闹钟可用",
-                                inactiveText = "精确闹钟未开启"
-                            )
-                        }
-                        if (!notificationsEnabled) {
-                            FilledTonalButton(
-                                onClick = {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                        notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    } else {
-                                        runCatching {
-                                            context.startActivity(
-                                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                            )
-                                        }
-                                    }
-                                },
-                                shape = AppShapes.pill
-                            ) {
-                                Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("开启通知权限")
-                            }
-                        }
-                        if (!exactAlarmsAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            FilledTonalButton(
-                                onClick = {
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent(
-                                                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                                                Uri.parse("package:${context.packageName}")
-                                            )
-                                        )
-                                    }
-                                },
-                                shape = AppShapes.pill
-                            ) {
-                                Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("允许精确闹钟")
-                            }
-                        }
-                        FilledTonalButton(
+                    SecondaryButton(
+                        text = if (uiState.fetchingModels) "正在获取模型列表…" else "获取模型列表（/models）",
+                        onClick = { vm.fetchModels(baseUrl, apiKeyInput) },
+                        enabled = !uiState.fetchingModels && baseUrl.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (uiState.modelMessage.isNotBlank()) {
+                        SuccessLine(text = uiState.modelMessage, success = uiState.modelSuccess)
+                    }
+                    TextField(
+                        value = apiKeyInput,
+                        onValueChange = { apiKeyInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = when {
+                            settings.hasApiKey -> "API Key（已保存 ${settings.maskedApiKey}，留空不修改）"
+                            preset.requiresApiKey -> "API Key（加密保存）"
+                            else -> "API Key（本地服务可留空）"
+                        },
+                        useLabelAsPlaceholder = true,
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                    TextField(
+                        value = systemPrompt,
+                        onValueChange = { systemPrompt = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "人格 / 系统提示词",
+                        minLines = 4,
+                        maxLines = 8
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PrimaryButton(
+                            text = "保存",
                             onClick = {
-                                runCatching {
-                                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                                }
+                                vm.saveApiSettings(baseUrl, model, systemPrompt, apiKeyInput)
+                                apiKeyInput = ""
                             },
-                            shape = AppShapes.pill
-                        ) {
-                            Icon(Icons.Rounded.BatteryChargingFull, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text("电池优化设置")
-                        }
-                        Text(
-                            "提醒使用 AlarmManager（有权限时精确触发，否则降级为非精确），开机后自动恢复。" +
-                                "提醒补漏、日历与邮箱的周期检查由 WorkManager 执行，支持失败重试并记录结果。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            modifier = Modifier.weight(1f)
+                        )
+                        SecondaryButton(
+                            text = if (uiState.testing) "测试中…" else "测试连接",
+                            onClick = { vm.testConnection(baseUrl, apiKeyInput) },
+                            enabled = !uiState.testing,
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                }
-            }
-
-            item(key = "memory_header") { SectionHeader("记忆与称呼") }
-            item(key = "memory_card") {
-                ExpressiveCard(shape = AppShapes.card) {
-                    Column(Modifier.padding(18.dp)) {
-                        InfoRow("用户称呼", settings.userTitle)
-                        InfoRow("长期记忆", "Markdown 文档，聊天时自动读取")
-                        InfoRow("记忆更新", "对话后自动总结（需配置 API）")
-                        Spacer(Modifier.height(10.dp))
-                        FilledTonalButton(
-                            onClick = onOpenMemory,
-                            shape = AppShapes.pill,
+                    uiState.testSuccess?.let { success ->
+                        SuccessLine(text = uiState.testMessage, success = success)
+                    }
+                    if (settings.hasApiKey) {
+                        SecondaryButton(
+                            text = "移除已保存的密钥",
+                            onClick = { vm.clearApiKey() },
                             modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("管理记忆与称呼")
-                        }
+                        )
                     }
+                    Text(
+                        "密钥使用 Android Keystore（AES-GCM）加密，仅保存在本机，不会写入日志。",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                    )
                 }
             }
+        }
 
-            item(key = "data_header") { SectionHeader("本地数据") }
-            item(key = "data_card") {
-                ExpressiveCard(shape = AppShapes.card) {
-                    Column(Modifier.padding(18.dp)) {
-                        InfoRow("聊天记录", "保存在本机 Room 数据库")
-                        InfoRow("提醒任务", "本机存储 + AlarmManager")
-                        InfoRow("日历", "系统日历 Provider")
-                        InfoRow("后端服务器", "无需开发者服务器")
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(
-                                onClick = { showClearHistory = true },
-                                shape = AppShapes.pill,
-                                modifier = Modifier.weight(1f)
-                            ) { Text("清空聊天") }
-                            OutlinedButton(
-                                onClick = { showClearTasks = true },
-                                shape = AppShapes.pill,
-                                modifier = Modifier.weight(1f)
-                            ) { Text("清空任务") }
+        // ---------- 记忆 ----------
+        item(key = "memory_header") { SectionLabel("记忆与称呼") }
+        item(key = "memory_card") {
+            UiCard(modifier = Modifier.fillMaxWidth()) {
+                InfoLine("你的称呼", settings.userTitle)
+                InfoLine("长期记忆", "Markdown，每次聊天自动读取")
+                Spacer(Modifier.height(6.dp))
+                SecondaryButton(
+                    text = "管理记忆与称呼",
+                    onClick = onOpenMemory,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        // ---------- 联网搜索 ----------
+        item(key = "search_header") { SectionLabel("联网搜索（可选）") }
+        item(key = "search_card") {
+            UiCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SearchProvider.entries.forEach { provider ->
+                            UiChip(
+                                text = provider.label,
+                                selected = searchProvider == provider,
+                                onClick = { searchProvider = provider }
+                            )
                         }
                     }
-                }
-            }
-
-            item(key = "about_header") { SectionHeader("关于") }
-            item(key = "about_card") {
-                ExpressiveCard(shape = AppShapes.card) {
-                    Column(Modifier.padding(18.dp)) {
-                        Text("Pulse 助理 1.2.0", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "开源、本地优先的 Android AI 个人助理。原生 Kotlin + Jetpack Compose（Material 3 Expressive）。" +
-                                "邮箱模块在当前版本仅提供接口，尚未接入 Gmail / IMAP。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    if (searchProvider == SearchProvider.CUSTOM) {
+                        TextField(
+                            value = searchBaseUrl,
+                            onValueChange = { searchBaseUrl = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = "自定义搜索 URL（支持 {query} 占位符）",
+                            useLabelAsPlaceholder = true,
+                            singleLine = true
                         )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "github.com/daibiaochen6-blip/Android-AI-Personal-Assistant",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                    }
+                    TextField(
+                        value = searchKeyInput,
+                        onValueChange = { searchKeyInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = if (settings.hasSearchApiKey) "搜索 API Key（已保存，留空不修改）" else "搜索 API Key",
+                        useLabelAsPlaceholder = true,
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PrimaryButton(
+                            text = "保存搜索配置",
+                            onClick = {
+                                vm.saveSearchSettings(searchProvider, searchBaseUrl, searchKeyInput)
+                                searchKeyInput = ""
+                            },
+                            modifier = Modifier.weight(1f)
                         )
+                        if (settings.hasSearchApiKey) {
+                            SecondaryButton(
+                                text = "移除密钥",
+                                onClick = { vm.clearSearchKey() },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(12.dp)
-        )
+        // ---------- 更多 ----------
+        item(key = "more_header") { SectionLabel("更多") }
+        item(key = "more_card") {
+            UiCard(modifier = Modifier.fillMaxWidth(), contentPadding = 6.dp) {
+                MoreRow(title = "工具与后台任务", subtitle = "查看已注册工具和后台运行记录", onClick = onOpenTools)
+                MoreRow(title = "邮箱", subtitle = "接口已预留，Gmail / IMAP 尚未接入", onClick = onOpenInbox)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SecondaryButton(
+                        text = "清空聊天",
+                        onClick = { showClearHistory = true },
+                        modifier = Modifier.weight(1f)
+                    )
+                    SecondaryButton(
+                        text = "清空提醒与关注",
+                        onClick = { showClearTasks = true },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        item(key = "about") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    "Pulse 助理 1.3.0 · 界面基于 Miuix",
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onBackgroundVariant
+                )
+                Text(
+                    "开源、本地优先 · 数据保存在本机 · 不依赖开发者服务器",
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onBackgroundVariant
+                )
+            }
+        }
     }
 
     if (showClearHistory) {
         ConfirmDialog(
             title = "清空聊天记录？",
-            message = "所有会话、消息以及待确认操作都会从本机删除。",
+            message = "所有会话、消息和待确认操作都会从本机删除。",
             confirmLabel = "清空聊天",
             destructive = true,
             onConfirm = {
@@ -644,15 +561,45 @@ fun SettingsScreen(onOpenMemory: () -> Unit = {}, vm: SettingsViewModel = viewMo
 
     if (showClearTasks) {
         ConfirmDialog(
-            title = "清空本地任务？",
-            message = "所有提醒及其闹钟都会被取消并删除，同时清空后台任务日志。",
-            confirmLabel = "清空任务",
+            title = "清空提醒与关注？",
+            message = "所有提醒、关注任务及其闹钟都会取消并删除，同时清空后台任务日志。",
+            confirmLabel = "清空",
             destructive = true,
             onConfirm = {
                 vm.clearLocalTasks()
                 showClearTasks = false
             },
             onDismiss = { showClearTasks = false }
+        )
+    }
+}
+
+@Composable
+private fun MoreRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MiuixTheme.textStyles.title3, color = MiuixTheme.colorScheme.onSurface)
+            Text(
+                subtitle,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            )
+        }
+        Icon(
+            Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.size(20.dp)
         )
     }
 }

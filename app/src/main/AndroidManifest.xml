@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:name=".AssistantApplication"
@@ -48,6 +51,15 @@
         <receiver
             android:name=".agent.proactive.triggers.WatchActionReceiver"
             android:exported="false" />
+
+        <service
+            android:name=".agent.proactive.guard.ProactiveGuardService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="proactive reminder and watch scheduling guard" />
+        </service>
 
         <receiver
             android:name=".agent.proactive.triggers.BootReceiver"

@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,25 +25,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,7 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -60,11 +46,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personal.aiassistant.agent.proactive.notification.NotificationHelper
 import com.personal.aiassistant.data.AppSettings
+import com.personal.aiassistant.domain.LlmProviderPreset
 import com.personal.aiassistant.domain.ProviderPresets
 import com.personal.aiassistant.feature.settings.SettingsViewModel
-import com.personal.aiassistant.ui.components.IconBubble
-import com.personal.aiassistant.ui.components.PillBadge
-import com.personal.aiassistant.ui.theme.AppShapes
+import com.personal.aiassistant.ui.components.IconBadge
+import com.personal.aiassistant.ui.components.PrimaryButton
+import com.personal.aiassistant.ui.components.SecondaryButton
+import com.personal.aiassistant.ui.components.SuccessLine
+import com.personal.aiassistant.ui.components.UiCard
+import com.personal.aiassistant.ui.components.UiChip
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun OnboardingScreen(vm: SettingsViewModel = viewModel()) {
@@ -116,127 +110,127 @@ fun OnboardingScreen(vm: SettingsViewModel = viewModel()) {
     val preset = ProviderPresets.byId(selectedPresetId)
     val suggestedModels = (preset.models + uiState.fetchedModels).distinct()
 
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MiuixTheme.colorScheme.background)
     ) {
-        Box(Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 20.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp, vertical = 16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        repeat(3) { index ->
-                            Surface(
-                                shape = CircleShape,
-                                color = if (index <= step) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                modifier = Modifier
-                                    .width(if (index == step) 28.dp else 10.dp)
-                                    .height(10.dp)
-                            ) {}
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(3) { index ->
+                        Box(
+                            modifier = Modifier
+                                .width(if (index == step) 26.dp else 8.dp)
+                                .height(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (index <= step) MiuixTheme.colorScheme.primary
+                                    else MiuixTheme.colorScheme.secondaryContainer
+                                )
+                        )
+                    }
+                }
+                Text(
+                    text = "${step + 1} / 3",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onBackgroundVariant
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+
+            when (step) {
+                0 -> WelcomeStep(onStart = { step = 1 })
+                1 -> ModelStep(
+                    selectedPresetId = selectedPresetId,
+                    onSelectPreset = { item: LlmProviderPreset ->
+                        selectedPresetId = item.id
+                        if (item.baseUrl.isNotBlank()) baseUrl = item.baseUrl
+                        if (item.defaultModel.isNotBlank()) model = item.defaultModel
+                        formError = null
+                    },
+                    preset = preset,
+                    baseUrl = baseUrl,
+                    onBaseUrlChange = { baseUrl = it },
+                    model = model,
+                    onModelChange = { model = it },
+                    apiKeyInput = apiKeyInput,
+                    onApiKeyChange = { apiKeyInput = it },
+                    suggestedModels = suggestedModels,
+                    hasSavedKey = settings.hasApiKey,
+                    fetchedMessage = uiState.modelMessage,
+                    fetchedSuccess = uiState.modelSuccess,
+                    fetchingModels = uiState.fetchingModels,
+                    testing = uiState.testing,
+                    testSuccess = uiState.testSuccess,
+                    testMessage = uiState.testMessage,
+                    error = formError,
+                    onFetchModels = { vm.fetchModels(baseUrl, apiKeyInput) },
+                    onTest = { vm.testConnection(baseUrl, apiKeyInput) },
+                    onBack = { step = 0 },
+                    onNext = {
+                        when {
+                            baseUrl.isBlank() -> formError = "请填写 Base URL。"
+                            model.isBlank() -> formError = "请填写或选择模型名称。"
+                            preset.requiresApiKey && apiKeyInput.isBlank() && !settings.hasApiKey ->
+                                formError = "请填写 API Key（本地服务或无密钥代理可先选对应预设）。"
+                            else -> {
+                                formError = null
+                                vm.saveApiSettings(
+                                    baseUrl = baseUrl,
+                                    model = model,
+                                    systemPrompt = AppSettings.DEFAULT_SYSTEM_PROMPT,
+                                    newApiKey = apiKeyInput.takeIf { it.isNotBlank() }
+                                )
+                                step = 2
+                            }
                         }
                     }
-                    Text(
-                        text = "${step + 1} / 3",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(Modifier.height(28.dp))
-
-                when (step) {
-                    0 -> WelcomeStep(onStart = { step = 1 })
-                    1 -> ModelConfigStep(
-                        selectedPresetId = selectedPresetId,
-                        onSelectPreset = { item ->
-                            selectedPresetId = item.id
-                            if (item.baseUrl.isNotBlank()) baseUrl = item.baseUrl
-                            if (item.defaultModel.isNotBlank()) model = item.defaultModel
-                            formError = null
-                        },
-                        preset = preset,
-                        baseUrl = baseUrl,
-                        onBaseUrlChange = { baseUrl = it },
-                        model = model,
-                        onModelChange = { model = it },
-                        apiKeyInput = apiKeyInput,
-                        onApiKeyChange = { apiKeyInput = it },
-                        suggestedModels = suggestedModels,
-                        fetchedModels = uiState.fetchedModels,
-                        hasSavedKey = settings.hasApiKey,
-                        fetchedMessage = uiState.modelMessage,
-                        fetchedSuccess = uiState.modelSuccess,
-                        fetchingModels = uiState.fetchingModels,
-                        testing = uiState.testing,
-                        testSuccess = uiState.testSuccess,
-                        testMessage = uiState.testMessage,
-                        error = formError,
-                        onFetchModels = { vm.fetchModels(baseUrl, apiKeyInput) },
-                        onTest = { vm.testConnection(baseUrl, apiKeyInput) },
-                        onBack = { step = 0 },
-                        onNext = {
-                            when {
-                                baseUrl.isBlank() -> formError = "请填写 Base URL。"
-                                model.isBlank() -> formError = "请填写或选择模型名称。"
-                                preset.requiresApiKey && apiKeyInput.isBlank() && !settings.hasApiKey ->
-                                    formError = "请填写 API Key（本地服务或无密钥代理可先选择对应预设）。"
-                                else -> {
-                                    formError = null
-                                    vm.saveApiSettings(
-                                        baseUrl = baseUrl,
-                                        model = model,
-                                        systemPrompt = AppSettings.DEFAULT_SYSTEM_PROMPT,
-                                        newApiKey = apiKeyInput.takeIf { it.isNotBlank() }
-                                    )
-                                    step = 2
-                                }
+                )
+                else -> ProfileStep(
+                    userTitle = userTitle,
+                    onUserTitleChange = { userTitle = it },
+                    notificationsEnabled = notificationsEnabled,
+                    exactAlarmsAllowed = exactAlarmsAllowed,
+                    onEnableNotifications = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                )
                             }
                         }
-                    )
-                    else -> ProfileStep(
-                        userTitle = userTitle,
-                        onUserTitleChange = { userTitle = it },
-                        notificationsEnabled = notificationsEnabled,
-                        exactAlarmsAllowed = exactAlarmsAllowed,
-                        onEnableNotifications = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    },
+                    onAllowExactAlarms = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                        Uri.parse("package:${context.packageName}")
                                     )
-                                }
+                                )
                             }
-                        },
-                        onAllowExactAlarms = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(
-                                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                                            Uri.parse("package:${context.packageName}")
-                                        )
-                                    )
-                                }
-                            }
-                        },
-                        onBack = { step = 1 },
-                        onFinish = { vm.completeOnboarding(userTitle.ifBlank { AppSettings.DEFAULT_USER_TITLE }) }
-                    )
-                }
+                        }
+                    },
+                    onBack = { step = 1 },
+                    onFinish = { vm.completeOnboarding(userTitle.ifBlank { AppSettings.DEFAULT_USER_TITLE }) }
+                )
             }
         }
     }
@@ -248,94 +242,73 @@ private fun WelcomeStep(onStart: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(Modifier.height(24.dp))
-        Box(
-            modifier = Modifier.size(104.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                shape = AppShapes.hero,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(104.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(48.dp)
+        Spacer(Modifier.height(18.dp))
+        IconBadge(
+            icon = Icons.Rounded.AutoAwesome,
+            size = 88.dp,
+            tint = MiuixTheme.colorScheme.onPrimary,
+            container = MiuixTheme.colorScheme.primary
+        )
+        Spacer(Modifier.height(20.dp))
+        Text("你好，我是 Pulse", style = MiuixTheme.textStyles.headline1, color = MiuixTheme.colorScheme.onBackground)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "住在你手机里的私人 AI 助理。\n用你自己的模型 Key：聊天、记提醒、管日程、主动关注你在意的事。",
+            style = MiuixTheme.textStyles.body1,
+            color = MiuixTheme.colorScheme.onBackgroundVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(22.dp))
+        UiCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+            listOf(
+                "会记住你" to "聊天自动整理成 Markdown 长期记忆",
+                "到点主动提醒" to "不用打开应用，到点自动唤醒通知",
+                "主动关注" to "关注一个活动，到点提醒并介绍内容",
+                "隐私优先" to "数据留在本机，API Key 用 Keystore 加密"
+            ).forEach { (title, subtitle) ->
+                Row(
+                    modifier = Modifier.padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.primary)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(title, style = MiuixTheme.textStyles.title4, color = MiuixTheme.colorScheme.onSurface)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        subtitle,
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                     )
                 }
             }
         }
         Spacer(Modifier.height(24.dp))
-        Text("你好，我是 Pulse", style = MaterialTheme.typography.displayMedium)
-        Spacer(Modifier.height(10.dp))
-        Text(
-            text = "住在你手机里的私人 AI 助理。\n用你自己的大模型 Key，聊天、记提醒、管日程、主动关注你在意的事。",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(26.dp))
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            FeatureLine("会记住你", "对话自动整理成 Markdown 长期记忆")
-            FeatureLine("到点主动提醒", "不用打开应用，到点自动唤醒通知你")
-            FeatureLine("主动关注", "关注一个活动，到点提醒并介绍内容")
-            FeatureLine("隐私优先", "数据留在本机，API Key 用 Keystore 加密")
-        }
-        Spacer(Modifier.height(28.dp))
-        Button(
+        PrimaryButton(
+            text = "开始设置",
             onClick = onStart,
-            shape = AppShapes.pill,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
-        ) {
-            Text("开始设置", style = MaterialTheme.typography.titleMedium)
-        }
-        Spacer(Modifier.height(12.dp))
+                .height(50.dp)
+        )
+        Spacer(Modifier.height(10.dp))
         Text(
-            "约 1 分钟完成：配置模型 → 告诉我怎么称呼你",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            "约 1 分钟：配置模型 → 告诉我怎么称呼你",
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onBackgroundVariant
         )
     }
 }
 
 @Composable
-private fun FeatureLine(title: String, subtitle: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            Icons.Rounded.CheckCircle,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(Modifier.width(10.dp))
-        Text(title, style = MaterialTheme.typography.titleSmall)
-        Spacer(Modifier.width(8.dp))
-        Text(
-            subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-private fun ModelConfigStep(
+private fun ModelStep(
     selectedPresetId: String,
-    onSelectPreset: (com.personal.aiassistant.domain.LlmProviderPreset) -> Unit,
-    preset: com.personal.aiassistant.domain.LlmProviderPreset,
+    onSelectPreset: (LlmProviderPreset) -> Unit,
+    preset: LlmProviderPreset,
     baseUrl: String,
     onBaseUrlChange: (String) -> Unit,
     model: String,
@@ -343,7 +316,6 @@ private fun ModelConfigStep(
     apiKeyInput: String,
     onApiKeyChange: (String) -> Unit,
     suggestedModels: List<String>,
-    fetchedModels: List<String>,
     hasSavedKey: Boolean,
     fetchedMessage: String,
     fetchedSuccess: Boolean,
@@ -358,15 +330,13 @@ private fun ModelConfigStep(
     onNext: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("选择你的 AI 模型", style = MaterialTheme.typography.displayMedium)
+        Text("选择你的 AI 模型", style = MiuixTheme.textStyles.headline1, color = MiuixTheme.colorScheme.onBackground)
         Text(
-            "支持所有 OpenAI 兼容接口。模型名必须与服务商支持的名称完全一致。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            "支持所有 OpenAI 兼容接口，模型名必须与服务商支持的名称完全一致。",
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onBackgroundVariant
         )
-        Spacer(Modifier.height(4.dp))
 
-        Text("服务商", style = MaterialTheme.typography.labelLarge)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -374,37 +344,35 @@ private fun ModelConfigStep(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             ProviderPresets.all.forEach { item ->
-                FilterChip(
+                UiChip(
+                    text = item.name,
                     selected = selectedPresetId == item.id,
-                    onClick = { onSelectPreset(item) },
-                    label = { Text(item.name) },
-                    shape = AppShapes.pill
+                    onClick = { onSelectPreset(item) }
                 )
             }
         }
         if (preset.hint.isNotBlank()) {
             Text(
                 preset.hint,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
             )
         }
-
-        OutlinedTextField(
+        TextField(
             value = baseUrl,
             onValueChange = onBaseUrlChange,
-            label = { Text("Base URL") },
-            singleLine = true,
-            shape = AppShapes.field,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            label = "Base URL",
+            useLabelAsPlaceholder = true,
+            singleLine = true
         )
-        OutlinedTextField(
+        TextField(
             value = model,
             onValueChange = onModelChange,
-            label = { Text("模型名称") },
-            singleLine = true,
-            shape = AppShapes.field,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            label = "模型名称",
+            useLabelAsPlaceholder = true,
+            singleLine = true
         )
         if (suggestedModels.isNotEmpty()) {
             Row(
@@ -414,138 +382,57 @@ private fun ModelConfigStep(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 suggestedModels.forEach { candidate ->
-                    FilterChip(
+                    UiChip(
+                        text = candidate,
                         selected = model.trim() == candidate,
-                        onClick = { onModelChange(candidate) },
-                        label = { Text(candidate) },
-                        shape = AppShapes.pill
+                        onClick = { onModelChange(candidate) }
                     )
                 }
             }
         }
-        FilledTonalButton(
+        SecondaryButton(
+            text = if (fetchingModels) "正在获取模型列表…" else "获取模型列表（/models）",
             onClick = onFetchModels,
             enabled = !fetchingModels && baseUrl.isNotBlank(),
-            shape = AppShapes.pill,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            if (fetchingModels) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(if (fetchingModels) "正在获取模型列表…" else "获取模型列表（/models）")
-        }
-        if (fetchedMessage.isNotBlank()) {
-            Surface(
-                shape = AppShapes.chip,
-                color = if (fetchedSuccess) MaterialTheme.colorScheme.secondaryContainer
-                else MaterialTheme.colorScheme.errorContainer,
-                contentColor = if (fetchedSuccess) MaterialTheme.colorScheme.onSecondaryContainer
-                else MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        if (fetchedSuccess) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(fetchedMessage, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        OutlinedTextField(
-            value = apiKeyInput,
-            onValueChange = onApiKeyChange,
-            label = { Text("API Key") },
-            placeholder = {
-                Text(
-                    when {
-                        hasSavedKey -> "已保存密钥，留空表示不修改"
-                        preset.requiresApiKey -> "sk-…（将用 Keystore 加密保存）"
-                        else -> "本地服务可留空"
-                    }
-                )
-            },
-            visualTransformation = PasswordVisualTransformation(),
-            singleLine = true,
-            shape = AppShapes.field,
             modifier = Modifier.fillMaxWidth()
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilledTonalButton(
-                onClick = onTest,
-                enabled = !testing && baseUrl.isNotBlank(),
-                shape = AppShapes.pill,
-                modifier = Modifier.weight(1f)
-            ) {
-                if (testing) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(if (testing) "测试中…" else "测试连接")
-            }
-            PillBadge(
-                text = "Keystore 加密",
-                modifier = Modifier.align(Alignment.CenterVertically)
-            )
+        if (fetchedMessage.isNotBlank()) {
+            SuccessLine(text = fetchedMessage, success = fetchedSuccess)
         }
+        TextField(
+            value = apiKeyInput,
+            onValueChange = onApiKeyChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = when {
+                hasSavedKey -> "API Key（已保存，留空不修改）"
+                preset.requiresApiKey -> "API Key（将加密保存）"
+                else -> "API Key（本地服务可留空）"
+            },
+            useLabelAsPlaceholder = true,
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation()
+        )
+        SecondaryButton(
+            text = if (testing) "测试中…" else "测试连接",
+            onClick = onTest,
+            enabled = !testing && baseUrl.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        )
         testSuccess?.let { success ->
-            Surface(
-                shape = AppShapes.chip,
-                color = if (success) MaterialTheme.colorScheme.secondaryContainer
-                else MaterialTheme.colorScheme.errorContainer,
-                contentColor = if (success) MaterialTheme.colorScheme.onSecondaryContainer
-                else MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        if (success) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(testMessage, style = MaterialTheme.typography.bodySmall)
-                }
-            }
+            SuccessLine(text = testMessage, success = success)
         }
         error?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            Text(it, style = MiuixTheme.textStyles.footnote1, color = androidx.compose.ui.graphics.Color(0xFFE5484D))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(
-                onClick = onBack,
-                shape = AppShapes.pill,
-                modifier = Modifier.weight(1f)
-            ) { Text("上一步") }
-            Button(
-                onClick = onNext,
-                shape = AppShapes.pill,
-                modifier = Modifier.weight(1f)
-            ) { Text("下一步") }
+            SecondaryButton(text = "上一步", onClick = onBack, modifier = Modifier.weight(1f))
+            PrimaryButton(text = "下一步", onClick = onNext, modifier = Modifier.weight(1f))
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Rounded.Shield,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(15.dp)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "密钥只保存在本机，不会上传到任何开发者服务器。",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Text(
+            "密钥只保存在本机，不会上传到任何开发者服务器。",
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onBackgroundVariant
+        )
     }
 }
 
@@ -560,78 +447,65 @@ private fun ProfileStep(
     onBack: () -> Unit,
     onFinish: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("怎么称呼你？", style = MaterialTheme.typography.displayMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("怎么称呼你？", style = MiuixTheme.textStyles.headline1, color = MiuixTheme.colorScheme.onBackground)
         Text(
             "我会把这个称呼记进长期记忆里，之后聊天和主动提醒都会这样叫你。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onBackgroundVariant
         )
-        OutlinedTextField(
+        TextField(
             value = userTitle,
             onValueChange = onUserTitleChange,
-            label = { Text("你的称呼") },
-            placeholder = { Text("朋友") },
-            singleLine = true,
-            shape = AppShapes.field,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            label = "你的称呼",
+            useLabelAsPlaceholder = true,
+            singleLine = true
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("朋友", "老板", "同学", "亲爱的").forEach { suggestion ->
-                FilterChip(
+                UiChip(
+                    text = suggestion,
                     selected = userTitle == suggestion,
-                    onClick = { onUserTitleChange(suggestion) },
-                    label = { Text(suggestion) },
-                    shape = AppShapes.pill
+                    onClick = { onUserTitleChange(suggestion) }
                 )
             }
         }
 
         Spacer(Modifier.height(4.dp))
-        Text("让提醒准时送达", style = MaterialTheme.typography.titleMedium)
-        OutlinedButton(
-            onClick = onEnableNotifications,
-            shape = AppShapes.pill,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(
-                if (notificationsEnabled) Icons.Rounded.CheckCircle else Icons.Rounded.NotificationsActive,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(if (notificationsEnabled) "通知权限已开启" else "开启通知权限（提醒必需）")
-        }
-        if (!exactAlarmsAllowed) {
-            OutlinedButton(
-                onClick = onAllowExactAlarms,
-                shape = AppShapes.pill,
+        Text("让提醒准时送达", style = MiuixTheme.textStyles.title2, color = MiuixTheme.colorScheme.onBackground)
+        UiCard(modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
+            SecondaryButton(
+                text = if (notificationsEnabled) "通知权限已开启" else "开启通知权限（提醒必需）",
+                onClick = onEnableNotifications,
                 modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("允许精确闹钟（让提醒不延迟）")
+            )
+            Spacer(Modifier.height(6.dp))
+            if (!exactAlarmsAllowed) {
+                SecondaryButton(
+                    text = "允许精确闹钟（让提醒不延迟）",
+                    onClick = onAllowExactAlarms,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                Text(
+                    "精确闹钟可用，到点会准时叫醒你。",
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                )
             }
-        } else {
+            Spacer(Modifier.height(6.dp))
             Text(
-                "精确闹钟可用，提醒会准时触发。",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                "之后在“我的”里可以开启后台守护、忽略电池优化；如果划掉后台收不到提醒，再按里面的提示允许自启动。",
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
             )
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(
-                onClick = onBack,
-                shape = AppShapes.pill,
-                modifier = Modifier.weight(1f)
-            ) { Text("上一步") }
-            Button(
-                onClick = onFinish,
-                shape = AppShapes.pill,
-                modifier = Modifier.weight(1f)
-            ) { Text("开始使用") }
+            SecondaryButton(text = "上一步", onClick = onBack, modifier = Modifier.weight(1f))
+            PrimaryButton(text = "开始使用", onClick = onFinish, modifier = Modifier.weight(1f))
         }
     }
 }

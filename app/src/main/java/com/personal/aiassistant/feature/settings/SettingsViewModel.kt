@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.personal.aiassistant.AssistantApplication
+import com.personal.aiassistant.agent.proactive.guard.ProactiveGuardService
+import com.personal.aiassistant.agent.proactive.notification.NotificationHelper
 import com.personal.aiassistant.data.AppSettings
 import com.personal.aiassistant.domain.SearchProvider
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +27,8 @@ data class SettingsUiState(
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
-    private val container = (application as AssistantApplication).container
+    private val app = application as AssistantApplication
+    private val container = app.container
     private val settingsRepository = container.settingsRepository
 
     val settings = settingsRepository.settings
@@ -123,8 +126,26 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun clearLocalTasks() {
         viewModelScope.launch {
             container.reminderRepository.deleteAll()
+            container.watchRepository.deleteAll()
             container.database.workerRunDao().deleteAll()
-            _uiState.update { it.copy(message = "已清除全部提醒、闹钟和后台任务日志。") }
+            _uiState.update { it.copy(message = "已清除全部提醒、关注任务、闹钟和后台任务日志。") }
+        }
+    }
+
+    fun setGuardEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setGuardEnabled(enabled)
+            ProactiveGuardService.sync(app, enabled)
+            _uiState.update {
+                it.copy(message = if (enabled) "后台守护已开启，划掉后台也会尽量准时提醒。" else "后台守护已关闭，提醒可靠性可能下降。")
+            }
+        }
+    }
+
+    fun sendTestNotification() {
+        val ok = NotificationHelper.showTestNotification(app)
+        _uiState.update {
+            it.copy(message = if (ok) "已发送测试通知，请下拉通知栏查看。" else "通知权限未开启，请先开启通知权限。")
         }
     }
 

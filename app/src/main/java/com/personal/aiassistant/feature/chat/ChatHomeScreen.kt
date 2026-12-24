@@ -1,6 +1,7 @@
 package com.personal.aiassistant.feature.chat
 
 import android.app.Application
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,23 +12,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
@@ -44,15 +38,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personal.aiassistant.AssistantApplication
-import com.personal.aiassistant.ui.components.AnimatedDots
-import com.personal.aiassistant.ui.components.EmptyState
-import com.personal.aiassistant.ui.components.IconBubble
-import com.personal.aiassistant.ui.theme.AppShapes
+import com.personal.aiassistant.ui.components.EmptyHint
+import com.personal.aiassistant.ui.components.IconBadge
 import com.personal.aiassistant.ui.util.Formatters
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.extra.SuperDialog
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 class ChatHomeViewModel(application: Application) : AndroidViewModel(application) {
     private val container = (application as AssistantApplication).container
@@ -83,9 +81,8 @@ class ChatHomeViewModel(application: Application) : AndroidViewModel(application
 
 /**
  * Default landing tab: goes straight into the chat experience. Reuses the most recent
- * conversation (or creates one), with new-chat and history actions in the top bar.
+ * conversation (or creates one), with new-chat, history and memory actions in the top bar.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatHomeScreen(
     onOpenSettings: () -> Unit,
@@ -95,7 +92,6 @@ fun ChatHomeScreen(
     val conversations by homeVm.conversations.collectAsStateWithLifecycle()
     var selectedId by rememberSaveable { mutableStateOf(0L) }
     var showHistory by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(conversations) {
         if (conversations.isEmpty()) {
@@ -108,7 +104,7 @@ fun ChatHomeScreen(
     val activeId = selectedId.takeIf { it > 0L }
     if (activeId == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            AnimatedDots()
+            CircularProgressIndicator()
         }
     } else {
         ChatConversation(
@@ -126,81 +122,63 @@ fun ChatHomeScreen(
     }
 
     if (showHistory) {
-        ModalBottomSheet(
-            onDismissRequest = { showHistory = false },
-            sheetState = sheetState,
-            shape = AppShapes.sheet,
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        val showState = remember { mutableStateOf(true) }
+        SuperDialog(
+            show = showState,
+            title = "历史对话",
+            onDismissRequest = { showHistory = false }
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp)
-                    .navigationBarsPadding()
-            ) {
-                Text("历史对话", style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(10.dp))
-                if (conversations.isEmpty()) {
-                    EmptyState(
-                        icon = Icons.Rounded.ChatBubbleOutline,
-                        title = "还没有对话",
-                        body = "发送第一条消息后，会话会自动保存在本机。"
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.heightIn(max = 420.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(conversations, key = { it.id }) { conversation ->
-                            val active = conversation.id == activeId
-                            Surface(
-                                shape = AppShapes.cardSmall,
-                                color = if (active) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer
-                                else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        selectedId = conversation.id
-                                        showHistory = false
-                                    }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    IconBubble(
-                                        icon = Icons.Rounded.ChatBubbleOutline,
-                                        size = 38,
-                                        tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer
-                                        else MaterialTheme.colorScheme.primary,
-                                        container = if (active) MaterialTheme.colorScheme.surface.copy(alpha = 0.5f)
-                                        else MaterialTheme.colorScheme.primaryContainer
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(Modifier.weight(1f)) {
-                                        Text(
-                                            conversation.title,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            Formatters.relativeTime(conversation.updatedAt),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    IconButton(onClick = { homeVm.deleteConversation(conversation.id) }) {
-                                        Icon(
-                                            Icons.Rounded.DeleteOutline,
-                                            contentDescription = "删除对话",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+            if (conversations.isEmpty()) {
+                EmptyHint(
+                    icon = Icons.Rounded.ChatBubbleOutline,
+                    title = "还没有对话",
+                    body = "发送第一条消息后，会话会自动保存在本机。"
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(conversations, key = { it.id }) { conversation ->
+                        val active = conversation.id == activeId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (active) MiuixTheme.colorScheme.tertiaryContainer
+                                    else MiuixTheme.colorScheme.secondaryContainer
+                                )
+                                .clickable {
+                                    selectedId = conversation.id
+                                    showHistory = false
                                 }
+                                .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            IconBadge(icon = Icons.Rounded.ChatBubbleOutline, size = 36.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    conversation.title,
+                                    style = MiuixTheme.textStyles.title3,
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    Formatters.relativeTime(conversation.updatedAt),
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+                            IconButton(onClick = { homeVm.deleteConversation(conversation.id) }) {
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = "删除对话",
+                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
                     }

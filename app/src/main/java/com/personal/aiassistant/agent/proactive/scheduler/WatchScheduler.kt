@@ -25,7 +25,7 @@ class WatchScheduler(private val context: Context) {
         val pendingIntent = buildPendingIntent(watch.id)
         return try {
             if (canScheduleExact()) {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, eventAt, pendingIntent)
+                alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(eventAt, null), pendingIntent)
             } else {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, eventAt, pendingIntent)
             }

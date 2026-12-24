@@ -9,17 +9,9 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Mail
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.ShortNavigationBar
-import androidx.compose.material3.ShortNavigationBarItem
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,10 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -49,26 +39,28 @@ import com.personal.aiassistant.feature.memory.MemoryScreen
 import com.personal.aiassistant.feature.onboarding.OnboardingScreen
 import com.personal.aiassistant.feature.settings.SettingsScreen
 import com.personal.aiassistant.feature.tools.ToolsScreen
+import com.personal.aiassistant.feature.watches.WatchesScreen
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.NavigationBar
+import top.yukonga.miuix.kmp.basic.NavigationItem
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private const val ROUTE_ASSISTANT = "assistant"
+private const val ROUTE_CHAT_HOME = "assistant"
 private const val ROUTE_CALENDAR = "calendar"
-private const val ROUTE_INBOX = "inbox"
-private const val ROUTE_TOOLS = "tools"
+private const val ROUTE_WATCHES = "watches"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_MEMORY = "memory"
+private const val ROUTE_TOOLS = "tools"
+private const val ROUTE_INBOX = "inbox"
 
-private val topLevelRoutes = setOf(
-    ROUTE_ASSISTANT, ROUTE_CALENDAR, ROUTE_INBOX, ROUTE_TOOLS, ROUTE_SETTINGS
-)
-
-private data class BottomItem(val route: String, val label: String, val icon: ImageVector)
+private val topLevelRoutes = listOf(ROUTE_CHAT_HOME, ROUTE_CALENDAR, ROUTE_WATCHES, ROUTE_SETTINGS)
 
 private val bottomItems = listOf(
-    BottomItem(ROUTE_ASSISTANT, "对话", Icons.Rounded.AutoAwesome),
-    BottomItem(ROUTE_CALENDAR, "日历", Icons.Rounded.CalendarMonth),
-    BottomItem(ROUTE_INBOX, "邮箱", Icons.Rounded.Mail),
-    BottomItem(ROUTE_TOOLS, "工具", Icons.Rounded.Build),
-    BottomItem(ROUTE_SETTINGS, "设置", Icons.Rounded.Settings)
+    NavigationItem(label = "对话", icon = Icons.Rounded.AutoAwesome),
+    NavigationItem(label = "日程", icon = Icons.Rounded.CalendarMonth),
+    NavigationItem(label = "关注", icon = Icons.Rounded.Visibility),
+    NavigationItem(label = "我的", icon = Icons.Rounded.Person)
 )
 
 /** Entry point: shows OOBE on first launch, otherwise goes straight into the chat experience. */
@@ -107,7 +99,9 @@ fun AssistantApp(
     val currentRoute = backStackEntry?.destination?.route
     val density = LocalDensity.current
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
-    val showBottomBar = (currentRoute == null || currentRoute in topLevelRoutes) && !imeVisible
+    val isTopLevel = currentRoute == null || currentRoute in topLevelRoutes
+    val showBottomBar = isTopLevel && !imeVisible
+    val selectedIndex = topLevelRoutes.indexOf(currentRoute).coerceAtLeast(0)
 
     val navigateTop: (String) -> Unit = { route ->
         navController.navigate(route) {
@@ -131,36 +125,50 @@ fun AssistantApp(
         modifier = Modifier
             .fillMaxSize()
             .imePadding(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MiuixTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (showBottomBar) {
-                ExpressiveBottomBar(
-                    currentRoute = currentRoute,
-                    onNavigate = navigateTop
+                NavigationBar(
+                    items = bottomItems,
+                    selected = selectedIndex,
+                    onClick = { index -> navigateTop(topLevelRoutes[index]) }
                 )
             }
         }
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = ROUTE_ASSISTANT,
+            startDestination = ROUTE_CHAT_HOME,
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable(ROUTE_ASSISTANT) {
+            composable(ROUTE_CHAT_HOME) {
                 ChatHomeScreen(
                     onOpenSettings = { navigateTop(ROUTE_SETTINGS) },
                     onOpenMemory = { navController.navigate(ROUTE_MEMORY) }
                 )
             }
             composable(ROUTE_CALENDAR) { CalendarScreen() }
-            composable(ROUTE_INBOX) { InboxScreen() }
-            composable(ROUTE_TOOLS) { ToolsScreen() }
+            composable(ROUTE_WATCHES) {
+                WatchesScreen(
+                    onOpenChat = { id -> navController.navigate("chat/$id") }
+                )
+            }
             composable(ROUTE_SETTINGS) {
-                SettingsScreen(onOpenMemory = { navController.navigate(ROUTE_MEMORY) })
+                SettingsScreen(
+                    onOpenMemory = { navController.navigate(ROUTE_MEMORY) },
+                    onOpenTools = { navController.navigate(ROUTE_TOOLS) },
+                    onOpenInbox = { navController.navigate(ROUTE_INBOX) }
+                )
             }
             composable(ROUTE_MEMORY) {
                 MemoryScreen(onBack = { navController.popBackStack() })
+            }
+            composable(ROUTE_TOOLS) {
+                ToolsScreen(onBack = { navController.popBackStack() })
+            }
+            composable(ROUTE_INBOX) {
+                InboxScreen(onBack = { navController.popBackStack() })
             }
             composable(
                 route = "chat/{conversationId}?prompt={prompt}",
@@ -182,38 +190,6 @@ fun AssistantApp(
                     onOpenMemory = { navController.navigate(ROUTE_MEMORY) }
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun ExpressiveBottomBar(
-    currentRoute: String?,
-    onNavigate: (String) -> Unit
-) {
-    ShortNavigationBar(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface
-    ) {
-        bottomItems.forEach { item ->
-            ShortNavigationBarItem(
-                selected = currentRoute == item.route,
-                onClick = { onNavigate(item.route) },
-                icon = {
-                    Icon(
-                        imageVector = item.icon,
-                        contentDescription = item.label
-                    )
-                },
-                label = {
-                    Text(
-                        text = item.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            )
         }
     }
 }

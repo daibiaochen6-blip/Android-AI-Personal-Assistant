@@ -1,19 +1,18 @@
 package com.personal.aiassistant.feature.memory
 
 import android.app.Application
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,21 +22,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,16 +38,25 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personal.aiassistant.AssistantApplication
 import com.personal.aiassistant.core.database.MemoryEntity
 import com.personal.aiassistant.ui.components.ConfirmDialog
-import com.personal.aiassistant.ui.components.EmptyState
-import com.personal.aiassistant.ui.components.ExpressiveCard
-import com.personal.aiassistant.ui.components.IconBubble
-import com.personal.aiassistant.ui.components.SectionHeader
-import com.personal.aiassistant.ui.theme.AppShapes
+import com.personal.aiassistant.ui.components.EmptyHint
+import com.personal.aiassistant.ui.components.LoadingRow
+import com.personal.aiassistant.ui.components.PrimaryButton
+import com.personal.aiassistant.ui.components.SecondaryButton
+import com.personal.aiassistant.ui.components.SectionLabel
+import com.personal.aiassistant.ui.components.UiCard
 import com.personal.aiassistant.ui.util.Formatters
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.extra.SuperDialog
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 class MemoryViewModel(application: Application) : AndroidViewModel(application) {
     private val container = (application as AssistantApplication).container
@@ -150,7 +143,6 @@ private data class MemoryEditorState(
     val content: String = ""
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MemoryScreen(
     onBack: () -> Unit,
@@ -158,7 +150,6 @@ fun MemoryScreen(
 ) {
     val memories by vm.memories.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
 
     var titleInput by remember { mutableStateOf("") }
     var titleInitialized by remember { mutableStateOf(false) }
@@ -173,190 +164,210 @@ fun MemoryScreen(
     var deleteTarget by remember { mutableStateOf<MemoryEntity?>(null) }
     var showClearAll by remember { mutableStateOf(false) }
 
-    LaunchedEffect(vm.message) {
-        val text = vm.message
-        if (text != null) {
-            snackbarHostState.showSnackbar(text)
-            vm.consumeMessage()
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MiuixTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            SmallTopAppBar(
+                title = "记忆",
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "返回",
+                            tint = MiuixTheme.colorScheme.onBackground
+                        )
+                    }
+                },
+                actions = {
+                    Text(
+                        text = if (vm.busy) "整理中…" else "从最近对话整理",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(end = 12.dp)
+                            .clickable(enabled = !vm.busy) { vm.summarizeLatest() }
+                    )
+                }
+            )
         }
-    }
-
-    Box(Modifier.fillMaxSize()) {
+    ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item(key = "header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("记忆", style = MaterialTheme.typography.headlineLarge)
+            vm.message?.let { message ->
+                item(key = "message") {
+                    UiCard(
+                        color = MiuixTheme.colorScheme.tertiaryContainer,
+                        contentPadding = 12.dp,
+                        onClick = { vm.consumeMessage() }
+                    ) {
                         Text(
-                            "长期记忆会以 Markdown 注入每次对话",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            message,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onTertiaryContainer
                         )
                     }
-                    IconBubble(
-                        icon = Icons.Rounded.Psychology,
-                        size = 46,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        container = MaterialTheme.colorScheme.primaryContainer
-                    )
                 }
             }
 
             item(key = "title_card") {
-                ExpressiveCard(shape = AppShapes.card) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text("你的称呼", style = MaterialTheme.typography.titleMedium)
-                        OutlinedTextField(
-                            value = titleInput,
-                            onValueChange = { titleInput = it },
-                            placeholder = { Text("朋友") },
-                            singleLine = true,
-                            shape = AppShapes.field,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Button(
-                            onClick = { vm.updateTitle(titleInput) },
-                            shape = AppShapes.pill
-                        ) { Text("保存称呼") }
-                    }
+                UiCard(modifier = Modifier.fillMaxWidth()) {
+                    Text("你的称呼", style = MiuixTheme.textStyles.title3, color = MiuixTheme.colorScheme.onSurface)
+                    Spacer(Modifier.height(8.dp))
+                    TextField(
+                        value = titleInput,
+                        onValueChange = { titleInput = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "怎么称呼你",
+                        useLabelAsPlaceholder = true,
+                        singleLine = true
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    PrimaryButton(
+                        text = "保存称呼",
+                        onClick = { vm.updateTitle(titleInput) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 
-            item(key = "memory_header") {
-                SectionHeader(
-                    title = "长期记忆（Markdown）",
-                    actionLabel = "从最近对话整理",
-                    onAction = { vm.summarizeLatest() }
-                )
-            }
+            item(key = "mem_header") { SectionLabel("长期记忆（Markdown）") }
 
             if (vm.busy) {
                 item(key = "busy") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Text("正在阅读最近对话并整理记忆…", style = MaterialTheme.typography.bodySmall)
-                    }
+                    LoadingRow(text = "正在阅读最近对话并整理记忆…")
                 }
             }
 
             if (memories.isEmpty()) {
                 item(key = "empty") {
-                    EmptyState(
+                    EmptyHint(
                         icon = Icons.Rounded.AutoAwesome,
                         title = "还没有长期记忆",
-                        body = "聊过几轮后我会自动总结你的偏好和重要事项，也可以点右上角“从最近对话整理”，或手动添加一条笔记。"
+                        body = "聊过几轮后我会自动总结你的偏好和重要事项，也可以让助理“记住……”或点右上角从最近对话整理。"
                     )
                 }
             } else {
                 items(memories, key = { "memory_${it.id}" }) { memory ->
-                    MemoryCard(
-                        memory = memory,
-                        onEdit = { editor = MemoryEditorState(memory.id, memory.title, memory.content) },
-                        onDelete = { deleteTarget = memory }
-                    )
+                    UiCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    memory.title,
+                                    style = MiuixTheme.textStyles.title3,
+                                    color = MiuixTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    "更新于 ${Formatters.relativeTime(memory.updatedAt)}",
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                )
+                            }
+                            IconButton(onClick = { editor = MemoryEditorState(memory.id, memory.title, memory.content) }) {
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = "编辑记忆",
+                                    tint = MiuixTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            IconButton(onClick = { deleteTarget = memory }) {
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = "删除记忆",
+                                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            memory.content,
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary
+                        )
+                    }
                 }
             }
 
             item(key = "actions") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FilledTonalButton(
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryButton(
+                        text = "添加笔记",
                         onClick = { editor = MemoryEditorState() },
-                        shape = AppShapes.pill,
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("添加笔记")
-                    }
+                    )
                     if (memories.isNotEmpty()) {
-                        OutlinedButton(
+                        SecondaryButton(
+                            text = "清空记忆",
                             onClick = { showClearAll = true },
-                            shape = AppShapes.pill,
                             modifier = Modifier.weight(1f)
-                        ) { Text("清空记忆") }
+                        )
                     }
                 }
             }
 
             item(key = "hint") {
                 Text(
-                    "记忆每积累约 6 条新消息会自动重新总结一次；对话时我会自然读取这些内容，不会主动提起“记忆库”。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    "每积累约 4 条新消息会自动重新总结一次；聊天时我会自然读取这些内容，不会主动提起“记忆库”。",
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onBackgroundVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
                 )
             }
         }
-
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(12.dp)
-        )
     }
 
     editor?.let { state ->
+        val showState = remember(state) { mutableStateOf(true) }
         var title by remember(state) { mutableStateOf(state.title) }
         var content by remember(state) { mutableStateOf(state.content) }
-        AlertDialog(
-            onDismissRequest = { editor = null },
-            shape = AppShapes.card,
-            title = {
-                Text(if (state.id == null) "添加记忆笔记" else "编辑记忆", style = MaterialTheme.typography.headlineSmall)
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text("标题") },
-                        singleLine = true,
-                        shape = AppShapes.field,
-                        modifier = Modifier.fillMaxWidth()
+        SuperDialog(
+            show = showState,
+            title = if (state.id == null) "添加记忆笔记" else "编辑记忆",
+            onDismissRequest = { editor = null }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = "标题",
+                    useLabelAsPlaceholder = true,
+                    singleLine = true
+                )
+                TextField(
+                    value = content,
+                    onValueChange = { content = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = "内容（支持 Markdown）",
+                    minLines = 5,
+                    maxLines = 10
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SecondaryButton(
+                        text = "取消",
+                        onClick = { editor = null },
+                        modifier = Modifier.weight(1f)
                     )
-                    OutlinedTextField(
-                        value = content,
-                        onValueChange = { content = it },
-                        label = { Text("内容（支持 Markdown）") },
-                        minLines = 5,
-                        maxLines = 10,
-                        shape = AppShapes.field,
-                        modifier = Modifier.fillMaxWidth()
+                    PrimaryButton(
+                        text = "保存",
+                        onClick = {
+                            if (state.id == null) vm.addNote(title, content)
+                            else vm.updateNote(state.id, title, content)
+                            editor = null
+                        },
+                        modifier = Modifier.weight(1f)
                     )
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (state.id == null) vm.addNote(title, content)
-                        else vm.updateNote(state.id, title, content)
-                        editor = null
-                    },
-                    shape = AppShapes.pill
-                ) { Text("保存") }
-            },
-            dismissButton = {
-                TextButton(onClick = { editor = null }, shape = AppShapes.pill) { Text("取消") }
             }
-        )
+        }
     }
 
     deleteTarget?.let { target ->
@@ -385,39 +396,5 @@ fun MemoryScreen(
             },
             onDismiss = { showClearAll = false }
         )
-    }
-}
-
-@Composable
-private fun MemoryCard(
-    memory: MemoryEntity,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    ExpressiveCard(shape = AppShapes.cardSmall) {
-        Column(Modifier.padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(memory.title, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "更新于 ${Formatters.relativeTime(memory.updatedAt)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                IconButton(onClick = onEdit) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "编辑记忆", tint = MaterialTheme.colorScheme.primary)
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "删除记忆", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                memory.content,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(end = 10.dp)
-            )
-        }
     }
 }

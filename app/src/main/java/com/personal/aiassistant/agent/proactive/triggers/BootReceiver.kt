@@ -26,6 +26,9 @@ class BootReceiver : BroadcastReceiver() {
                 app.container.reminderRepository.rescheduleAll()
                 app.container.watchRepository.rescheduleAll()
                 ProactiveWorkScheduler.scheduleAll(app)
+                if (app.container.settingsRepository.isGuardEnabled()) {
+                    com.personal.aiassistant.agent.proactive.guard.ProactiveGuardService.start(app)
+                }
             } finally {
                 pendingResult.finish()
             }

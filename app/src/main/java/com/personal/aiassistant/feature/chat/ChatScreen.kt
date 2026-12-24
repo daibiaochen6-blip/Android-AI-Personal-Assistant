@@ -1,14 +1,17 @@
 package com.personal.aiassistant.feature.chat
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,34 +20,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddComment
-import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -54,8 +41,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,13 +58,24 @@ import com.personal.aiassistant.AssistantApplication
 import com.personal.aiassistant.core.database.MessageEntity
 import com.personal.aiassistant.core.database.PendingActionEntity
 import com.personal.aiassistant.domain.PendingStatus
-import com.personal.aiassistant.ui.components.AnimatedDots
-import com.personal.aiassistant.ui.components.ExpressiveCard
+import com.personal.aiassistant.ui.components.LoadingDots
+import com.personal.aiassistant.ui.components.PrimaryButton
+import com.personal.aiassistant.ui.components.SecondaryButton
+import com.personal.aiassistant.ui.components.UiCard
 import com.personal.aiassistant.ui.theme.AppShapes
 import com.personal.aiassistant.ui.util.TextSanitizer
+import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
+import top.yukonga.miuix.kmp.basic.Surface
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 fun friendlyToolName(name: String): String = when (name) {
-    "get_current_time" -> "获取当前时间"
+    "get_current_time" -> "当前时间"
     "create_reminder" -> "创建提醒"
     "list_reminders" -> "查看提醒"
     "update_reminder" -> "修改提醒"
@@ -96,7 +97,6 @@ fun friendlyToolName(name: String): String = when (name) {
     else -> name.replace('_', ' ')
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatRoute(
     conversationId: Long,
@@ -162,7 +162,6 @@ fun ChatConversation(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatScreen(
     title: String,
@@ -184,7 +183,7 @@ private fun ChatScreen(
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    val extraItems = pendingActions.size + (if (uiState.isGenerating) 1 else 0) + 1
+    val extraItems = pendingActions.size + (if (uiState.isGenerating) 1 else 0) + 2
     LaunchedEffect(messages.size, pendingActions.size, uiState.isGenerating, uiState.streamingText.length) {
         val target = messages.size + extraItems
         if (target > 0) {
@@ -193,52 +192,50 @@ private fun ChatScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MiuixTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (uiState.isGenerating) "正在思考…" else "本地对话 · 工具已启用",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                },
+            SmallTopAppBar(
+                title = title,
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "返回",
+                                tint = MiuixTheme.colorScheme.onBackground
+                            )
                         }
                     }
                 },
                 actions = {
                     if (onNewChat != null) {
                         IconButton(onClick = onNewChat) {
-                            Icon(Icons.Rounded.AddComment, contentDescription = "新对话")
+                            Icon(
+                                Icons.Rounded.AddComment,
+                                contentDescription = "新对话",
+                                tint = MiuixTheme.colorScheme.onBackground
+                            )
                         }
                     }
                     if (onOpenHistory != null) {
                         IconButton(onClick = onOpenHistory) {
-                            Icon(Icons.Rounded.History, contentDescription = "历史对话")
+                            Icon(
+                                Icons.Rounded.History,
+                                contentDescription = "历史对话",
+                                tint = MiuixTheme.colorScheme.onBackground
+                            )
                         }
                     }
                     IconButton(onClick = onOpenMemory) {
-                        Icon(Icons.Rounded.Psychology, contentDescription = "记忆")
+                        Icon(
+                            Icons.Rounded.Psychology,
+                            contentDescription = "记忆",
+                            tint = MiuixTheme.colorScheme.onBackground
+                        )
                     }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Rounded.Build, contentDescription = "设置")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
+                }
             )
         },
         bottomBar = {
@@ -258,89 +255,91 @@ private fun ChatScreen(
             )
         }
     ) { padding ->
-        Column(
+        LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(padding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (hasApiKey == false) {
-                    item(key = "api_key_banner") {
-                        ExpressiveCard(
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                        ) {
-                            Column(Modifier.padding(16.dp)) {
-                                Text("填写你自己的 API Key", style = MaterialTheme.typography.titleMedium)
-                                Spacer(Modifier.height(4.dp))
+            if (hasApiKey == false) {
+                item(key = "api_key_banner") {
+                    UiCard(
+                        color = MiuixTheme.colorScheme.tertiaryContainer,
+                        onClick = onOpenSettings
+                    ) {
+                        Text(
+                            "还没配置 API Key",
+                            style = MiuixTheme.textStyles.title3,
+                            color = MiuixTheme.colorScheme.onTertiaryContainer
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "点这里去“我的”里选服务商、填密钥，马上就能聊。",
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
+            }
+
+            if (messages.isEmpty() && !uiState.isGenerating) {
+                item(key = "empty") {
+                    ChatEmptyHint(onSend = onSend)
+                }
+            }
+
+            items(messages, key = { it.id }) { message ->
+                MessageItem(message, onOpenSettings)
+            }
+
+            items(pendingActions, key = { "pending_${it.id}" }) { action ->
+                ApprovalCard(
+                    action = action,
+                    enabled = !uiState.isGenerating,
+                    onConfirm = { onConfirm(action.id) },
+                    onReject = { onReject(action.id) }
+                )
+            }
+
+            if (uiState.isGenerating) {
+                item(key = "live") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        uiState.activities.forEach { activity ->
+                            LiveActivityRow(activity)
+                        }
+                        Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                            if (uiState.streamingText.isNotEmpty()) {
                                 Text(
-                                    "在“设置”里选择服务商、Base URL、模型并填入密钥，即可开始对话。",
-                                    style = MaterialTheme.typography.bodySmall
+                                    text = TextSanitizer.forDisplay(uiState.streamingText),
+                                    style = MiuixTheme.textStyles.main,
+                                    color = MiuixTheme.colorScheme.onBackground
                                 )
-                                Spacer(Modifier.height(10.dp))
-                                FilledTonalButton(onClick = onOpenSettings, shape = AppShapes.pill) {
-                                    Text("去设置")
-                                }
+                                Spacer(Modifier.height(8.dp))
                             }
+                            LoadingDots()
                         }
                     }
                 }
+            }
 
-                if (messages.isEmpty() && !uiState.isGenerating) {
-                    item(key = "empty") {
-                        ChatEmptyHint()
-                    }
-                }
-
-                items(messages, key = { it.id }) { message ->
-                    MessageItem(message, onOpenSettings)
-                }
-
-                items(pendingActions, key = { "pending_${it.id}" }) { action ->
-                    ApprovalCard(
-                        action = action,
-                        enabled = !uiState.isGenerating,
-                        onConfirm = { onConfirm(action.id) },
-                        onReject = { onReject(action.id) }
-                    )
-                }
-
-                if (uiState.isGenerating) {
-                    item(key = "live") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (uiState.activities.isNotEmpty()) {
-                                uiState.activities.forEach { activity ->
-                                    LiveActivityRow(activity)
-                                }
-                            }
-                            LiveAssistantBubble(uiState.streamingText)
-                        }
-                    }
-                }
-
-                uiState.error?.let { error ->
-                    item(key = "error_banner") {
-                        Surface(
-                            shape = AppShapes.cardSmall,
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Rounded.ErrorOutline, contentDescription = null)
-                                Spacer(Modifier.width(10.dp))
-                                Text(error, style = MaterialTheme.typography.bodySmall)
-                            }
+            uiState.error?.let { error ->
+                item(key = "error_banner") {
+                    UiCard(color = MiuixTheme.colorScheme.secondaryContainer) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Rounded.ErrorOutline,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.onSurfaceSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                error,
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = MiuixTheme.colorScheme.onSurfaceSecondary
+                            )
                         }
                     }
                 }
@@ -350,24 +349,51 @@ private fun ChatScreen(
 }
 
 @Composable
-private fun ChatEmptyHint() {
+private fun ChatEmptyHint(onSend: (String) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 48.dp, bottom = 24.dp, start = 12.dp, end = 12.dp),
+            .padding(top = 36.dp, bottom = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
             text = "有什么可以帮你？",
-            style = MaterialTheme.typography.headlineMedium
+            style = MiuixTheme.textStyles.headline2,
+            color = MiuixTheme.colorScheme.onBackground
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "我可以设置提醒、查询和修改日程、联网搜索。\n任何会修改你数据的操作都会先请你确认。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = "直接说就行，写提醒、查日程、关注活动都可以。\n改动数据前我会先问你。",
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.onBackgroundVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
+        Spacer(Modifier.height(18.dp))
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf(
+                "明天早上 9 点提醒我开周会",
+                "今天有什么日程？",
+                "帮我关注周六下午 2 点的 AI 大会，到点提醒我"
+            ).forEach { prompt ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MiuixTheme.colorScheme.surface)
+                        .clickable { onSend(prompt) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Text(
+                        text = prompt,
+                        style = MiuixTheme.textStyles.body1,
+                        color = MiuixTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -379,16 +405,17 @@ private fun MessageItem(message: MessageEntity, onOpenSettings: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                Surface(
-                    shape = AppShapes.bubbleUser,
-                    color = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.fillMaxWidth(0.86f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(0.84f)
+                        .clip(AppShapes.bubbleUser)
+                        .background(MiuixTheme.colorScheme.primary)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Text(
                         text = message.content,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        style = MiuixTheme.textStyles.main,
+                        color = MiuixTheme.colorScheme.onPrimary
                     )
                 }
             }
@@ -398,52 +425,55 @@ private fun MessageItem(message: MessageEntity, onOpenSettings: () -> Unit) {
             if (message.content.isBlank()) return
             val isError = message.status == "error"
             val isCancelled = message.status == "cancelled"
-            val container = if (isError) MaterialTheme.colorScheme.errorContainer
-            else MaterialTheme.colorScheme.surfaceContainerHigh
-            val content = if (isError) MaterialTheme.colorScheme.onErrorContainer
-            else MaterialTheme.colorScheme.onSurface
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Surface(
-                    shape = AppShapes.bubbleAssistant,
-                    color = container,
-                    contentColor = content,
-                    modifier = Modifier.fillMaxWidth(0.92f)
-                ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        if (isError) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    Icons.Rounded.ErrorOutline,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text("请求失败", style = MaterialTheme.typography.labelLarge)
-                            }
-                            Spacer(Modifier.height(4.dp))
-                        }
-                        Text(
-                            text = TextSanitizer.forDisplay(message.content),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontStyle = if (isCancelled) FontStyle.Italic else FontStyle.Normal
-                        )
-                        if (isCancelled) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (isError) {
+                    UiCard(color = MiuixTheme.colorScheme.secondaryContainer, contentPadding = 12.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Rounded.ErrorOutline,
+                                contentDescription = null,
+                                tint = MiuixTheme.colorScheme.onSurfaceSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
                             Text(
-                                "已停止生成",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 6.dp)
+                                "没能完成请求",
+                                style = MiuixTheme.textStyles.title4,
+                                color = MiuixTheme.colorScheme.onSurfaceSecondary
                             )
                         }
-                        if (isError) {
-                            TextButton(
-                                onClick = onOpenSettings,
-                                shape = AppShapes.pill,
-                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)
-                            ) {
-                                Text("打开设置检查服务商与模型名")
-                            }
-                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = TextSanitizer.forDisplay(message.content),
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceSecondary
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "去“我的”检查服务商和模型名",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onOpenSettings)
+                                .padding(vertical = 6.dp, horizontal = 2.dp)
+                        )
+                    }
+                } else {
+                    Text(
+                        text = TextSanitizer.forDisplay(message.content),
+                        style = MiuixTheme.textStyles.main,
+                        color = MiuixTheme.colorScheme.onBackground,
+                        fontStyle = if (isCancelled) FontStyle.Italic else FontStyle.Normal,
+                        modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+                    )
+                    if (isCancelled) {
+                        Text(
+                            "已停止生成",
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onBackgroundVariant,
+                            modifier = Modifier.padding(top = 4.dp, start = 2.dp)
+                        )
                     }
                 }
             }
@@ -455,40 +485,36 @@ private fun MessageItem(message: MessageEntity, onOpenSettings: () -> Unit) {
 @Composable
 private fun ToolResultRow(message: MessageEntity) {
     val success = message.status == "complete"
-    val container = if (success) MaterialTheme.colorScheme.secondaryContainer
-    else MaterialTheme.colorScheme.surfaceContainerHigh
-    val contentColor = if (success) MaterialTheme.colorScheme.onSecondaryContainer
-    else MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
-        shape = AppShapes.chip,
-        color = container,
-        contentColor = contentColor,
-        modifier = Modifier.fillMaxWidth()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MiuixTheme.colorScheme.surface)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.Top
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Icon(
-                imageVector = if (success) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                contentDescription = null,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(18.dp)
+        Icon(
+            imageVector = if (success) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+            contentDescription = null,
+            tint = if (success) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onBackgroundVariant,
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(16.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = friendlyToolName(message.toolName.orEmpty()),
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onBackgroundVariant
             )
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = friendlyToolName(message.toolName.orEmpty()),
-                    style = MaterialTheme.typography.labelLarge
-                )
-                Text(
-                    text = message.content,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = message.content,
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -496,58 +522,29 @@ private fun ToolResultRow(message: MessageEntity) {
 @Composable
 private fun LiveActivityRow(activity: ToolActivity) {
     val label = when (activity.status) {
-        "running" -> "执行中"
-        "awaiting" -> "等待你确认"
-        "finished" -> if (activity.success == true) "已完成" else "失败"
+        "running" -> "处理中"
+        "awaiting" -> "等你确认"
+        "finished" -> if (activity.success == true) "完成" else "失败"
         else -> activity.status
     }
-    Surface(
-        shape = AppShapes.pill,
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (activity.status == "running") {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(14.dp),
-                    strokeWidth = 2.dp
-                )
-            } else {
-                Icon(
-                    imageVector = if (activity.status == "finished" && activity.success == false)
-                        Icons.Rounded.ErrorOutline else Icons.Rounded.Build,
-                    contentDescription = null,
-                    modifier = Modifier.size(15.dp)
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = "${friendlyToolName(activity.name)} · $label",
-                style = MaterialTheme.typography.labelMedium
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (activity.status == "running") {
+            CircularProgressIndicator(modifier = Modifier.size(13.dp), size = 13.dp, strokeWidth = 1.5.dp)
+        } else {
+            Icon(
+                imageVector = if (activity.status == "finished" && activity.success == false)
+                    Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = MiuixTheme.colorScheme.onBackgroundVariant,
+                modifier = Modifier.size(14.dp)
             )
         }
-    }
-}
-
-@Composable
-private fun LiveAssistantBubble(text: String) {
-    Row(modifier = Modifier.fillMaxWidth()) {
-        Surface(
-            shape = AppShapes.bubbleAssistant,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.fillMaxWidth(0.92f)
-        ) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                if (text.isNotEmpty()) {
-                    Text(text = TextSanitizer.forDisplay(text), style = MaterialTheme.typography.bodyLarge)
-                    Spacer(Modifier.height(8.dp))
-                }
-                AnimatedDots()
-            }
-        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = "${friendlyToolName(activity.name)} · $label",
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onBackgroundVariant
+        )
     }
 }
 
@@ -558,51 +555,42 @@ private fun ApprovalCard(
     onConfirm: () -> Unit,
     onReject: () -> Unit
 ) {
-    ExpressiveCard(
-        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        shape = AppShapes.card,
-        modifier = Modifier.fillMaxWidth()
+    UiCard(
+        modifier = Modifier.fillMaxWidth(),
+        color = MiuixTheme.colorScheme.tertiaryContainer,
+        cornerRadius = 20.dp
     ) {
-        Column(Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Build, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "确认操作：${friendlyToolName(action.toolName)}",
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = action.preview,
-                style = MaterialTheme.typography.bodyMedium
+        Text(
+            text = "需要你确认：${friendlyToolName(action.toolName)}",
+            style = MiuixTheme.textStyles.title3,
+            color = MiuixTheme.colorScheme.onTertiaryContainer
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = action.preview,
+            style = MiuixTheme.textStyles.body1,
+            color = MiuixTheme.colorScheme.onTertiaryContainer
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "还没改任何东西，点“确认执行”才会生效。",
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.75f)
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SecondaryButton(
+                text = "取消",
+                onClick = onReject,
+                enabled = enabled,
+                modifier = Modifier.weight(1f)
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "目前还没有修改任何数据，只有点击“确认”后才会执行。",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.75f)
+            PrimaryButton(
+                text = "确认执行",
+                onClick = onConfirm,
+                enabled = enabled,
+                modifier = Modifier.weight(1f)
             )
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = onConfirm,
-                    enabled = enabled,
-                    shape = AppShapes.pill,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("确认执行")
-                }
-                OutlinedButton(
-                    onClick = onReject,
-                    enabled = enabled,
-                    shape = AppShapes.pill,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("取消")
-                }
-            }
         }
     }
 }
@@ -616,44 +604,49 @@ private fun ChatInputBar(
     onSend: () -> Unit,
     onStop: () -> Unit
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = AppShapes.sheet,
-        tonalElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    Surface(color = MiuixTheme.colorScheme.background) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (navBarPadding) Modifier.navigationBarsPadding() else Modifier)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Bottom
         ) {
-            OutlinedTextField(
+            TextField(
                 value = input,
                 onValueChange = onInputChange,
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("给助理发消息…") },
-                shape = AppShapes.field,
-                maxLines = 4,
+                label = "发消息…",
+                useLabelAsPlaceholder = true,
                 enabled = !isGenerating,
+                backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                cornerRadius = 22.dp,
+                maxLines = 4,
+                textStyle = MiuixTheme.textStyles.main,
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = ImeAction.Send
                 ),
-                keyboardActions = KeyboardActions(onSend = { onSend() }),
-                textStyle = MaterialTheme.typography.bodyLarge
+                keyboardActions = KeyboardActions(onSend = { onSend() })
             )
             Spacer(Modifier.width(8.dp))
-            FilledIconButton(
-                onClick = { if (isGenerating) onStop() else onSend() },
-                enabled = isGenerating || input.isNotBlank(),
-                shape = CircleShape,
-                modifier = Modifier.size(52.dp)
+            val canSend = isGenerating || input.isNotBlank()
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (canSend) MiuixTheme.colorScheme.primary
+                        else MiuixTheme.colorScheme.secondaryContainer
+                    )
+                    .clickable(enabled = canSend) { if (isGenerating) onStop() else onSend() },
+                contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = if (isGenerating) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.Send,
-                    contentDescription = if (isGenerating) "停止生成" else "发送"
+                    contentDescription = if (isGenerating) "停止生成" else "发送",
+                    tint = if (canSend) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurfaceSecondary,
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }
