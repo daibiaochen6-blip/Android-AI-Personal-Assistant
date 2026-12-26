@@ -162,11 +162,11 @@ class OpenWebSearchBackend(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: BackendException) {
+                lastFatal = e
+                failures.add(EngineFailure("搜索", e.message ?: "搜索失败"))
                 if (allHits.isEmpty() && e.kind == BackendErrorKind.UNREACHABLE) {
-                    lastFatal = e
                     break
                 }
-                failures.add(EngineFailure("搜索", e.message ?: "搜索失败"))
                 continue
             }
             val root = parseEnvelope(body, "$base/search")
