@@ -34,6 +34,9 @@ import com.personal.aiassistant.core.database.AppDatabase
 import com.personal.aiassistant.core.network.OpenAiClient
 import com.personal.aiassistant.core.network.SearchClient
 import com.personal.aiassistant.core.security.CryptoManager
+import com.personal.aiassistant.core.websearch.BuiltInSearchBackend
+import com.personal.aiassistant.core.websearch.DeepSeekSearchBackend
+import com.personal.aiassistant.core.websearch.DeepSeekToolsConfig
 import com.personal.aiassistant.core.websearch.DirectSearchBackend
 import com.personal.aiassistant.core.websearch.OpenWebSearchBackend
 import com.personal.aiassistant.core.websearch.OwsConfig
@@ -84,6 +87,18 @@ class AppContainer(context: Context) {
         }
     )
     val directSearchBackend = DirectSearchBackend(searchClient, settingsRepository)
+    val builtInSearchBackend = BuiltInSearchBackend(httpClient)
+    val deepSeekSearchBackend = DeepSeekSearchBackend(
+        client = httpClient,
+        config = {
+            val settings = settingsRepository.settings.first()
+            DeepSeekToolsConfig(
+                apiKey = settingsRepository.apiKey(),
+                baseUrl = settings.baseUrl,
+                timeoutSec = 45
+            )
+        }
+    )
     val webSearchRouter = WebSearchRouter(
         openWebSearch = openWebSearchBackend,
         direct = directSearchBackend,
@@ -94,7 +109,9 @@ class AppContainer(context: Context) {
                 SearchProvider.CUSTOM -> settings.searchBaseUrl.isNotBlank()
                 else -> settings.hasSearchApiKey
             }
-        }
+        },
+        deepSeek = deepSeekSearchBackend,
+        builtIn = builtInSearchBackend
     )
     val webSourceRepository = WebSourceRepository(database.webSourceDao())
     val webResearchService = WebResearchService(

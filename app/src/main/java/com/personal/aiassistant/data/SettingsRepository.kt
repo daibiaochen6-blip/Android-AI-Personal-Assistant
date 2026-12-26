@@ -24,7 +24,7 @@ data class AppSettings(
     val searchProvider: SearchProvider = SearchProvider.BRAVE,
     val searchBaseUrl: String = "",
     val hasSearchApiKey: Boolean = false,
-    val webSearchMode: WebSearchMode = WebSearchMode.OPEN_WEBSEARCH,
+    val webSearchMode: WebSearchMode = WebSearchMode.BUILTIN,
     val openWebSearchBaseUrl: String = DEFAULT_OWS_BASE_URL,
     val openWebSearchEngines: List<String> = emptyList(),
     val openWebSearchTimeoutSec: Int = 25,
@@ -65,6 +65,7 @@ class SettingsRepository(
         val SEARCH_BASE_URL = stringPreferencesKey("search_base_url")
         val SEARCH_KEY_ENC = stringPreferencesKey("search_api_key_encrypted")
         val WEBSEARCH_BACKEND = stringPreferencesKey("websearch_backend")
+        val WEBSEARCH_MIGRATED_V5 = booleanPreferencesKey("websearch_migrated_v5")
         val OWS_BASE_URL = stringPreferencesKey("open_websearch_base_url")
         val OWS_ENGINES = stringPreferencesKey("open_websearch_engines")
         val OWS_TIMEOUT_SEC = intPreferencesKey("open_websearch_timeout_sec")
@@ -81,9 +82,17 @@ class SettingsRepository(
         val provider = prefs[Keys.SEARCH_PROVIDER]
             ?.let { runCatching { SearchProvider.valueOf(it) }.getOrNull() }
             ?: SearchProvider.BRAVE
-        val webSearchMode = prefs[Keys.WEBSEARCH_BACKEND]
-            ?.let { runCatching { WebSearchMode.valueOf(it) }.getOrNull() }
-            ?: WebSearchMode.OPEN_WEBSEARCH
+        val webSearchMode = when (val storedMode = prefs[Keys.WEBSEARCH_BACKEND]) {
+            null -> WebSearchMode.BUILTIN
+            // v1.5: migrate the old default (Open-WebSearch, which needed a local daemon) to the
+            // zero-config built-in backend once, then respect the user's explicit choice afterwards.
+            WebSearchMode.OPEN_WEBSEARCH.name -> if (prefs[Keys.WEBSEARCH_MIGRATED_V5] == true) {
+                WebSearchMode.OPEN_WEBSEARCH
+            } else {
+                WebSearchMode.BUILTIN
+            }
+            else -> runCatching { WebSearchMode.valueOf(storedMode) }.getOrNull() ?: WebSearchMode.BUILTIN
+        }
         val engines = prefs[Keys.OWS_ENGINES].orEmpty()
             .split(',')
             .map { it.trim().lowercase() }
@@ -164,6 +173,7 @@ class SettingsRepository(
     ) {
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.WEBSEARCH_BACKEND] = mode.name
+            prefs[Keys.WEBSEARCH_MIGRATED_V5] = true
             prefs[Keys.OWS_BASE_URL] = openWebSearchBaseUrl.trim().trimEnd('/')
                 .ifEmpty { AppSettings.DEFAULT_OWS_BASE_URL }
             prefs[Keys.OWS_ENGINES] = engines

@@ -133,7 +133,7 @@ fun SettingsScreen(
     var searchProvider by remember { mutableStateOf(SearchProvider.BRAVE) }
     var searchBaseUrl by remember { mutableStateOf("") }
     var searchKeyInput by remember { mutableStateOf("") }
-    var webSearchMode by remember { mutableStateOf(WebSearchMode.OPEN_WEBSEARCH) }
+    var webSearchMode by remember { mutableStateOf(WebSearchMode.BUILTIN) }
     var owsBaseUrl by remember { mutableStateOf("") }
     var owsEngines by remember { mutableStateOf(setOf<String>()) }
     var searchInitialized by remember { mutableStateOf(false) }
@@ -463,7 +463,7 @@ fun SettingsScreen(
         }
 
         // ---------- 联网搜索 ----------
-        item(key = "search_header") { SectionLabel("联网搜索（免 Key 优先）") }
+        item(key = "search_header") { SectionLabel("联网搜索（开箱即用）") }
         item(key = "search_card") {
             UiCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -486,62 +486,89 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    if (webSearchMode != WebSearchMode.DIRECT) {
-                        TextField(
-                            value = owsBaseUrl,
-                            onValueChange = { owsBaseUrl = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = "Open-WebSearch 地址（默认 http://127.0.0.1:3210）",
-                            useLabelAsPlaceholder = true,
-                            singleLine = true
-                        )
-                        Text(
-                            "搜索引擎（可多选；不选则用 Daemon 默认引擎）",
+                    when (webSearchMode) {
+                        WebSearchMode.BUILTIN -> Text(
+                            "无需 Key、无需电脑，打开就能用：搜索走必应 RSS（必要时自动回退 DuckDuckGo HTML），" +
+                                "网页读取用手机直连并提取正文。免费且不经过任何自建服务，但属于公开页面而非官方 API，" +
+                                "可能被反爬或限流；必应 RSS 结果按其条款仅适合个人非商业使用。",
                             style = MiuixTheme.textStyles.footnote2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            ENGINE_OPTIONS.forEach { (engineId, label) ->
-                                UiChip(
-                                    text = label,
-                                    selected = engineId in owsEngines,
-                                    onClick = {
-                                        owsEngines = if (engineId in owsEngines) {
-                                            owsEngines - engineId
-                                        } else {
-                                            owsEngines + engineId
+                        WebSearchMode.DEEPSEEK -> {
+                            val deepSeekReady = settings.baseUrl.lowercase().contains("deepseek.com") && settings.hasApiKey
+                            Text(
+                                if (deepSeekReady) {
+                                    "已检测到 DeepSeek 官方接口和 API Key：直接复用“模型服务”里的 Key，无需单独申请。" +
+                                        "搜索和网页读取由 DeepSeek 服务端完成（自研搜索引擎，中文效果更好，支持 site:、after: 等语法）。" +
+                                        "独立接口按成功请求计费，约 ¥0.005/次（1000 次约 ¥5），失败或搜索无结果不计费。"
+                                } else {
+                                    "DeepSeek 搜索复用 DeepSeek 官方接口和 Key：请先到“模型服务”把服务商设为 DeepSeek" +
+                                        "（Base URL 为 https://api.deepseek.com/v1）并填写 DeepSeek API Key。" +
+                                        "如果你用的是其他模型服务商，请选择“内置免 Key”。"
+                                },
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = if (deepSeekReady) {
+                                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                } else {
+                                    MiuixTheme.colorScheme.onSurfaceSecondary
+                                }
+                            )
+                        }
+                        WebSearchMode.AUTO -> Text(
+                            "自动回退：如果“模型服务”是 DeepSeek 官方接口并已填 Key，优先用 DeepSeek 搜索（按成功请求约 ¥0.005/次）；" +
+                                "否则使用内置免 Key（必应 RSS + 网页直读）；已配置下面的直连 API 时作为最后兜底。",
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                        WebSearchMode.OPEN_WEBSEARCH -> {
+                            TextField(
+                                value = owsBaseUrl,
+                                onValueChange = { owsBaseUrl = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = "Open-WebSearch 地址（默认 http://127.0.0.1:3210）",
+                                useLabelAsPlaceholder = true,
+                                singleLine = true
+                            )
+                            Text(
+                                "搜索引擎（可多选；不选则用 Daemon 默认引擎）",
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ENGINE_OPTIONS.forEach { (engineId, label) ->
+                                    UiChip(
+                                        text = label,
+                                        selected = engineId in owsEngines,
+                                        onClick = {
+                                            owsEngines = if (engineId in owsEngines) {
+                                                owsEngines - engineId
+                                            } else {
+                                                owsEngines + engineId
+                                            }
                                         }
-                                    }
-                                )
+                                    )
+                                }
                             }
+                            Text(
+                                "Open-WebSearch 需要你自己在电脑/NAS 或 Termux 运行 Local Daemon，不推荐普通用户使用。" +
+                                    "它不需要搜索 API Key，但依赖第三方公开搜索页面，可能遇到验证码、反爬或频率限制，不是无限量官方 API。" +
+                                    "Daemon 没有鉴权，请只在可信局域网或 VPN 内使用。Docker 镜像默认启动的是 3000 端口 MCP，" +
+                                    "需要把启动命令覆盖为 node build/index.js serve --host 0.0.0.0 --port 3210；" +
+                                    "同机 Termux 或 adb reverse 用默认地址即可。",
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                            )
                         }
-                        SecondaryButton(
-                            text = if (uiState.webSearchTesting) "正在测试连接…" else "测试 Open-WebSearch 连接",
-                            onClick = { vm.testOpenWebSearch(owsBaseUrl) },
-                            enabled = !uiState.webSearchTesting,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        uiState.webSearchTestSuccess?.let { success ->
-                            SuccessLine(text = uiState.webSearchTestMessage, success = success)
-                        }
-                        Text(
-                            "Open-WebSearch 不需要搜索 API Key，但它依赖第三方公开搜索页面，可能遇到验证码、反爬或频率限制，" +
-                                "不是无限量的官方 API。Daemon 没有鉴权，请只在可信局域网或 VPN 内使用，不要暴露到公网。" +
-                                "Docker 镜像默认启动的是 3000 端口 MCP，需要把启动命令覆盖为 " +
-                                "node build/index.js serve --host 0.0.0.0 --port 3210；同机 Termux 或 adb reverse 用默认地址即可。",
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
-                        )
+                        WebSearchMode.DIRECT -> Unit
                     }
-                    if (webSearchMode != WebSearchMode.OPEN_WEBSEARCH) {
+                    if (webSearchMode == WebSearchMode.DIRECT || webSearchMode == WebSearchMode.AUTO) {
                         Text(
-                            if (webSearchMode == WebSearchMode.AUTO) "备用直连 API（Open-WebSearch 不可用时回退）"
-                            else "直连搜索 API",
+                            if (webSearchMode == WebSearchMode.AUTO) "备用直连 API（可选，需自己的搜索 Key）" else "直连搜索 API",
                             style = MiuixTheme.textStyles.title4,
                             color = MiuixTheme.colorScheme.onSurface
                         )
@@ -578,6 +605,20 @@ fun SettingsScreen(
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation()
                         )
+                        Text(
+                            "说明：Tavily 注册免费账号每月有 1000 次额度且不需要信用卡，可到 tavily.com 自行注册后填在这里。",
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                    }
+                    SecondaryButton(
+                        text = if (uiState.webSearchTesting) "正在测试连接…" else "测试当前搜索后端",
+                        onClick = { vm.testWebSearch(webSearchMode, owsBaseUrl) },
+                        enabled = !uiState.webSearchTesting,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    uiState.webSearchTestSuccess?.let { success ->
+                        SuccessLine(text = uiState.webSearchTestMessage, success = success)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PrimaryButton(
@@ -640,7 +681,7 @@ fun SettingsScreen(
                     .padding(horizontal = 6.dp, vertical = 10.dp)
             ) {
                 Text(
-                    "Pulse 助理 1.4.0 · 界面基于 Miuix",
+                    "Pulse 助理 1.5.0 · 界面基于 Miuix",
                     style = MiuixTheme.textStyles.footnote2,
                     color = MiuixTheme.colorScheme.onBackgroundVariant
                 )

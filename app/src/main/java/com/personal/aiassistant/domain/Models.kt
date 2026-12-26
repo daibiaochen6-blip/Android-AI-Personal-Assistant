@@ -59,8 +59,13 @@ enum class SearchProvider(val label: String) {
 }
 
 enum class WebSearchMode(val label: String) {
-    OPEN_WEBSEARCH("Open-WebSearch（免 Key）"),
+    /** Zero-config free mode: Bing RSS + direct HTML fetch, no key and no computer required. */
+    BUILTIN("内置免 Key"),
+    /** Reuses the DeepSeek official API key already configured for chat (paid per successful call). */
+    DEEPSEEK("DeepSeek 搜索"),
+    /** DeepSeek (when available) -> built-in free -> direct API (when configured). */
     AUTO("自动回退"),
+    OPEN_WEBSEARCH("Open-WebSearch"),
     DIRECT("直连 API")
 }
 

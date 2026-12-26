@@ -124,12 +124,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun testOpenWebSearch(baseUrl: String) {
+    fun testWebSearch(mode: WebSearchMode, openWebSearchBaseUrl: String) {
         viewModelScope.launch {
             _uiState.update {
                 it.copy(webSearchTesting = true, webSearchTestSuccess = null, webSearchTestMessage = "")
             }
-            val health = container.webSearchRouter.testOpenWebSearch(baseUrl)
+            val health = container.webSearchRouter.testConnection(mode, openWebSearchBaseUrl)
             _uiState.update {
                 it.copy(
                     webSearchTesting = false,
