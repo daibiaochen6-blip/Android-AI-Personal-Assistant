@@ -125,3 +125,30 @@ data class WatchEntity(
     val conversationId: Long? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
+
+/** A web source cited as [S1]..[Sn] in a conversation, bound to the assistant answer it supports. */
+@Entity(
+    tableName = "web_sources",
+    indices = [
+        Index("conversationId"),
+        Index("messageId"),
+        Index("conversationId", "sourceKey")
+    ]
+)
+data class WebSourceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val conversationId: Long,
+    val messageId: Long? = null,
+    val sourceKey: String,
+    val url: String,
+    val canonicalUrl: String,
+    val title: String,
+    val siteName: String = "",
+    val snippet: String = "",
+    val engine: String = "",
+    val backend: String = "",
+    val fetchedAt: Long? = null,
+    val contentExcerpt: String = "",
+    val contentHash: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)

@@ -15,9 +15,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PendingActionEntity::class,
         WorkerRunEntity::class,
         MemoryEntity::class,
-        WatchEntity::class
+        WatchEntity::class,
+        WebSourceEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -28,6 +29,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun workerRunDao(): WorkerRunDao
     abstract fun memoryDao(): MemoryDao
     abstract fun watchDao(): WatchDao
+    abstract fun webSourceDao(): WebSourceDao
 
     companion object {
         @Volatile
@@ -70,6 +72,36 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds the web_sources table for web search citations without touching existing data. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `web_sources` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`conversationId` INTEGER NOT NULL, " +
+                        "`messageId` INTEGER, " +
+                        "`sourceKey` TEXT NOT NULL, " +
+                        "`url` TEXT NOT NULL, " +
+                        "`canonicalUrl` TEXT NOT NULL, " +
+                        "`title` TEXT NOT NULL, " +
+                        "`siteName` TEXT NOT NULL, " +
+                        "`snippet` TEXT NOT NULL, " +
+                        "`engine` TEXT NOT NULL, " +
+                        "`backend` TEXT NOT NULL, " +
+                        "`fetchedAt` INTEGER, " +
+                        "`contentExcerpt` TEXT NOT NULL, " +
+                        "`contentHash` TEXT NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_web_sources_conversationId` ON `web_sources` (`conversationId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_web_sources_messageId` ON `web_sources` (`messageId`)")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_web_sources_conversationId_sourceKey` " +
+                        "ON `web_sources` (`conversationId`, `sourceKey`)"
+                )
+            }
+        }
+
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -77,7 +109,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "assistant.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

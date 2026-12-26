@@ -46,6 +46,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personal.aiassistant.agent.proactive.notification.NotificationHelper
 import com.personal.aiassistant.domain.ProviderPresets
 import com.personal.aiassistant.domain.SearchProvider
+import com.personal.aiassistant.domain.WebSearchMode
 import com.personal.aiassistant.ui.components.ConfirmDialog
 import com.personal.aiassistant.ui.components.InfoLine
 import com.personal.aiassistant.ui.components.PrimaryButton
@@ -65,6 +66,21 @@ private fun isIgnoringBattery(context: Context): Boolean {
     val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     return pm.isIgnoringBatteryOptimizations(context.packageName)
 }
+
+private val ENGINE_OPTIONS = listOf(
+    "bing" to "必应",
+    "baidu" to "百度",
+    "sogou" to "搜狗",
+    "duckduckgo" to "DuckDuckGo",
+    "brave" to "Brave",
+    "startpage" to "Startpage",
+    "csdn" to "CSDN",
+    "juejin" to "掘金",
+    "linuxdo" to "Linux.do",
+    "hackernews" to "Hacker News",
+    "exa" to "Exa",
+    "keenable" to "Keenable"
+)
 
 private fun canScheduleExact(context: Context): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
@@ -117,11 +133,17 @@ fun SettingsScreen(
     var searchProvider by remember { mutableStateOf(SearchProvider.BRAVE) }
     var searchBaseUrl by remember { mutableStateOf("") }
     var searchKeyInput by remember { mutableStateOf("") }
+    var webSearchMode by remember { mutableStateOf(WebSearchMode.OPEN_WEBSEARCH) }
+    var owsBaseUrl by remember { mutableStateOf("") }
+    var owsEngines by remember { mutableStateOf(setOf<String>()) }
     var searchInitialized by remember { mutableStateOf(false) }
     LaunchedEffect(settings) {
         if (!searchInitialized) {
             searchProvider = settings.searchProvider
             searchBaseUrl = settings.searchBaseUrl
+            webSearchMode = settings.webSearchMode
+            owsBaseUrl = settings.openWebSearchBaseUrl
+            owsEngines = settings.openWebSearchEngines.toSet()
             searchInitialized = true
         }
     }
@@ -441,48 +463,134 @@ fun SettingsScreen(
         }
 
         // ---------- 联网搜索 ----------
-        item(key = "search_header") { SectionLabel("联网搜索（可选）") }
+        item(key = "search_header") { SectionLabel("联网搜索（免 Key 优先）") }
         item(key = "search_card") {
             UiCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "搜索后端",
+                        style = MiuixTheme.textStyles.title4,
+                        color = MiuixTheme.colorScheme.onSurface
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        SearchProvider.entries.forEach { provider ->
+                        WebSearchMode.entries.forEach { mode ->
                             UiChip(
-                                text = provider.label,
-                                selected = searchProvider == provider,
-                                onClick = { searchProvider = provider }
+                                text = mode.label,
+                                selected = webSearchMode == mode,
+                                onClick = { webSearchMode = mode }
                             )
                         }
                     }
-                    if (searchProvider == SearchProvider.CUSTOM) {
+                    if (webSearchMode != WebSearchMode.DIRECT) {
                         TextField(
-                            value = searchBaseUrl,
-                            onValueChange = { searchBaseUrl = it },
+                            value = owsBaseUrl,
+                            onValueChange = { owsBaseUrl = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = "自定义搜索 URL（支持 {query} 占位符）",
+                            label = "Open-WebSearch 地址（默认 http://127.0.0.1:3210）",
                             useLabelAsPlaceholder = true,
                             singleLine = true
                         )
+                        Text(
+                            "搜索引擎（可多选；不选则用 Daemon 默认引擎）",
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ENGINE_OPTIONS.forEach { (engineId, label) ->
+                                UiChip(
+                                    text = label,
+                                    selected = engineId in owsEngines,
+                                    onClick = {
+                                        owsEngines = if (engineId in owsEngines) {
+                                            owsEngines - engineId
+                                        } else {
+                                            owsEngines + engineId
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                        SecondaryButton(
+                            text = if (uiState.webSearchTesting) "正在测试连接…" else "测试 Open-WebSearch 连接",
+                            onClick = { vm.testOpenWebSearch(owsBaseUrl) },
+                            enabled = !uiState.webSearchTesting,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        uiState.webSearchTestSuccess?.let { success ->
+                            SuccessLine(text = uiState.webSearchTestMessage, success = success)
+                        }
+                        Text(
+                            "Open-WebSearch 不需要搜索 API Key，但它依赖第三方公开搜索页面，可能遇到验证码、反爬或频率限制，" +
+                                "不是无限量的官方 API。Daemon 没有鉴权，请只在可信局域网或 VPN 内使用，不要暴露到公网。" +
+                                "Docker 镜像默认启动的是 3000 端口 MCP，需要把启动命令覆盖为 " +
+                                "node build/index.js serve --host 0.0.0.0 --port 3210；同机 Termux 或 adb reverse 用默认地址即可。",
+                            style = MiuixTheme.textStyles.footnote2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        )
                     }
-                    TextField(
-                        value = searchKeyInput,
-                        onValueChange = { searchKeyInput = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = if (settings.hasSearchApiKey) "搜索 API Key（已保存，留空不修改）" else "搜索 API Key",
-                        useLabelAsPlaceholder = true,
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation()
-                    )
+                    if (webSearchMode != WebSearchMode.OPEN_WEBSEARCH) {
+                        Text(
+                            if (webSearchMode == WebSearchMode.AUTO) "备用直连 API（Open-WebSearch 不可用时回退）"
+                            else "直连搜索 API",
+                            style = MiuixTheme.textStyles.title4,
+                            color = MiuixTheme.colorScheme.onSurface
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SearchProvider.entries.forEach { provider ->
+                                UiChip(
+                                    text = provider.label,
+                                    selected = searchProvider == provider,
+                                    onClick = { searchProvider = provider }
+                                )
+                            }
+                        }
+                        if (searchProvider == SearchProvider.CUSTOM) {
+                            TextField(
+                                value = searchBaseUrl,
+                                onValueChange = { searchBaseUrl = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = "自定义搜索 URL（支持 {query} 占位符）",
+                                useLabelAsPlaceholder = true,
+                                singleLine = true
+                            )
+                        }
+                        TextField(
+                            value = searchKeyInput,
+                            onValueChange = { searchKeyInput = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = if (settings.hasSearchApiKey) "搜索 API Key（已保存，留空不修改）" else "搜索 API Key",
+                            useLabelAsPlaceholder = true,
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation()
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PrimaryButton(
-                            text = "保存搜索配置",
+                            text = "保存联网搜索配置",
                             onClick = {
-                                vm.saveSearchSettings(searchProvider, searchBaseUrl, searchKeyInput)
+                                vm.saveWebSearchSettings(
+                                    mode = webSearchMode,
+                                    openWebSearchBaseUrl = owsBaseUrl,
+                                    engines = owsEngines.toList().sorted(),
+                                    provider = searchProvider,
+                                    directBaseUrl = searchBaseUrl,
+                                    newSearchApiKey = searchKeyInput
+                                )
                                 searchKeyInput = ""
                             },
                             modifier = Modifier.weight(1f)
@@ -532,7 +640,7 @@ fun SettingsScreen(
                     .padding(horizontal = 6.dp, vertical = 10.dp)
             ) {
                 Text(
-                    "Pulse 助理 1.3.0 · 界面基于 Miuix",
+                    "Pulse 助理 1.4.0 · 界面基于 Miuix",
                     style = MiuixTheme.textStyles.footnote2,
                     color = MiuixTheme.colorScheme.onBackgroundVariant
                 )

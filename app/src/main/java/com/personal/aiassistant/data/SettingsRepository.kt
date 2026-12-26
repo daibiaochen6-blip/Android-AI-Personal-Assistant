@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.personal.aiassistant.core.security.CryptoManager
 import com.personal.aiassistant.domain.SearchProvider
+import com.personal.aiassistant.domain.WebSearchMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -23,6 +24,10 @@ data class AppSettings(
     val searchProvider: SearchProvider = SearchProvider.BRAVE,
     val searchBaseUrl: String = "",
     val hasSearchApiKey: Boolean = false,
+    val webSearchMode: WebSearchMode = WebSearchMode.OPEN_WEBSEARCH,
+    val openWebSearchBaseUrl: String = DEFAULT_OWS_BASE_URL,
+    val openWebSearchEngines: List<String> = emptyList(),
+    val openWebSearchTimeoutSec: Int = 25,
     val onboardingCompleted: Boolean = false,
     val userTitle: String = DEFAULT_USER_TITLE,
     val guardEnabled: Boolean = true
@@ -31,6 +36,7 @@ data class AppSettings(
         const val DEFAULT_BASE_URL = "https://api.openai.com/v1"
         const val DEFAULT_MODEL = "gpt-4o-mini"
         const val DEFAULT_USER_TITLE = "朋友"
+        const val DEFAULT_OWS_BASE_URL = "http://127.0.0.1:3210"
 
         const val DEFAULT_SYSTEM_PROMPT =
             "你是「Pulse」，住在用户 Android 手机里的私人 AI 助理。\n" +
@@ -58,6 +64,10 @@ class SettingsRepository(
         val SEARCH_PROVIDER = stringPreferencesKey("search_provider")
         val SEARCH_BASE_URL = stringPreferencesKey("search_base_url")
         val SEARCH_KEY_ENC = stringPreferencesKey("search_api_key_encrypted")
+        val WEBSEARCH_BACKEND = stringPreferencesKey("websearch_backend")
+        val OWS_BASE_URL = stringPreferencesKey("open_websearch_base_url")
+        val OWS_ENGINES = stringPreferencesKey("open_websearch_engines")
+        val OWS_TIMEOUT_SEC = intPreferencesKey("open_websearch_timeout_sec")
         val ONBOARDING_DONE = booleanPreferencesKey("onboarding_completed")
         val USER_TITLE = stringPreferencesKey("user_title")
         val PERSONA_VERSION = intPreferencesKey("persona_version")
@@ -71,6 +81,14 @@ class SettingsRepository(
         val provider = prefs[Keys.SEARCH_PROVIDER]
             ?.let { runCatching { SearchProvider.valueOf(it) }.getOrNull() }
             ?: SearchProvider.BRAVE
+        val webSearchMode = prefs[Keys.WEBSEARCH_BACKEND]
+            ?.let { runCatching { WebSearchMode.valueOf(it) }.getOrNull() }
+            ?: WebSearchMode.OPEN_WEBSEARCH
+        val engines = prefs[Keys.OWS_ENGINES].orEmpty()
+            .split(',')
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .distinct()
         AppSettings(
             baseUrl = prefs[Keys.BASE_URL] ?: AppSettings.DEFAULT_BASE_URL,
             model = prefs[Keys.MODEL] ?: AppSettings.DEFAULT_MODEL,
@@ -80,6 +98,11 @@ class SettingsRepository(
             searchProvider = provider,
             searchBaseUrl = prefs[Keys.SEARCH_BASE_URL].orEmpty(),
             hasSearchApiKey = searchKey.isNotEmpty(),
+            webSearchMode = webSearchMode,
+            openWebSearchBaseUrl = prefs[Keys.OWS_BASE_URL]?.takeIf { it.isNotBlank() }
+                ?: AppSettings.DEFAULT_OWS_BASE_URL,
+            openWebSearchEngines = engines,
+            openWebSearchTimeoutSec = prefs[Keys.OWS_TIMEOUT_SEC] ?: 25,
             onboardingCompleted = prefs[Keys.ONBOARDING_DONE] ?: false,
             userTitle = prefs[Keys.USER_TITLE]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_USER_TITLE,
             guardEnabled = prefs[Keys.GUARD_ENABLED] ?: true
@@ -129,6 +152,27 @@ class SettingsRepository(
             prefs[Keys.SEARCH_BASE_URL] = baseUrl.trim()
             if (newApiKey != null) {
                 prefs[Keys.SEARCH_KEY_ENC] = crypto.encrypt(newApiKey.trim())
+            }
+        }
+    }
+
+    suspend fun updateWebSearchSettings(
+        mode: WebSearchMode,
+        openWebSearchBaseUrl: String,
+        engines: List<String>,
+        timeoutSec: Int? = null
+    ) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.WEBSEARCH_BACKEND] = mode.name
+            prefs[Keys.OWS_BASE_URL] = openWebSearchBaseUrl.trim().trimEnd('/')
+                .ifEmpty { AppSettings.DEFAULT_OWS_BASE_URL }
+            prefs[Keys.OWS_ENGINES] = engines
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .joinToString(",")
+            if (timeoutSec != null) {
+                prefs[Keys.OWS_TIMEOUT_SEC] = timeoutSec.coerceIn(5, 120)
             }
         }
     }

@@ -207,3 +207,33 @@ interface WatchDao {
     @Query("DELETE FROM watches")
     suspend fun deleteAll()
 }
+
+@Dao
+interface WebSourceDao {
+    @Query("SELECT * FROM web_sources WHERE conversationId = :conversationId ORDER BY id ASC")
+    fun observeForConversation(conversationId: Long): Flow<List<WebSourceEntity>>
+
+    @Query("SELECT * FROM web_sources WHERE conversationId = :conversationId ORDER BY id ASC")
+    suspend fun getAllForConversation(conversationId: Long): List<WebSourceEntity>
+
+    @Query("SELECT * FROM web_sources WHERE conversationId = :conversationId AND sourceKey = :sourceKey LIMIT 1")
+    suspend fun getByKey(conversationId: Long, sourceKey: String): WebSourceEntity?
+
+    @Insert
+    suspend fun insert(source: WebSourceEntity): Long
+
+    @Insert
+    suspend fun insertAll(sources: List<WebSourceEntity>)
+
+    @Update
+    suspend fun update(source: WebSourceEntity)
+
+    @Query("UPDATE web_sources SET messageId = :messageId WHERE conversationId = :conversationId AND messageId IS NULL")
+    suspend fun bindPending(conversationId: Long, messageId: Long): Int
+
+    @Query("DELETE FROM web_sources WHERE conversationId = :conversationId")
+    suspend fun deleteForConversation(conversationId: Long)
+
+    @Query("DELETE FROM web_sources")
+    suspend fun deleteAll()
+}

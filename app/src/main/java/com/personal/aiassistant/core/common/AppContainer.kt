@@ -27,19 +27,30 @@ import com.personal.aiassistant.agent.tools.ToolContext
 import com.personal.aiassistant.agent.tools.ToolRegistry
 import com.personal.aiassistant.agent.tools.UpdateCalendarEventTool
 import com.personal.aiassistant.agent.tools.UpdateReminderTool
+import com.personal.aiassistant.agent.tools.WebFetchTool
+import com.personal.aiassistant.agent.tools.WebResearchTool
 import com.personal.aiassistant.agent.tools.WebSearchTool
 import com.personal.aiassistant.core.database.AppDatabase
 import com.personal.aiassistant.core.network.OpenAiClient
 import com.personal.aiassistant.core.network.SearchClient
 import com.personal.aiassistant.core.security.CryptoManager
+import com.personal.aiassistant.core.websearch.DirectSearchBackend
+import com.personal.aiassistant.core.websearch.OpenWebSearchBackend
+import com.personal.aiassistant.core.websearch.OwsConfig
+import com.personal.aiassistant.core.websearch.SearchSessionCache
+import com.personal.aiassistant.core.websearch.WebResearchService
+import com.personal.aiassistant.core.websearch.WebSearchRouter
 import com.personal.aiassistant.data.CalendarRepository
 import com.personal.aiassistant.data.ChatRepository
 import com.personal.aiassistant.data.MemoryRepository
 import com.personal.aiassistant.data.ReminderRepository
 import com.personal.aiassistant.data.SettingsRepository
 import com.personal.aiassistant.data.WatchRepository
+import com.personal.aiassistant.data.WebSourceRepository
 import com.personal.aiassistant.data.email.EmailRepository
 import com.personal.aiassistant.data.email.UnconfiguredEmailProvider
+import com.personal.aiassistant.domain.SearchProvider
+import kotlinx.coroutines.flow.first
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -61,6 +72,37 @@ class AppContainer(context: Context) {
     val openAiClient = OpenAiClient(httpClient)
     val searchClient = SearchClient(httpClient, settingsRepository)
 
+    // --- Web search subsystem (independent from the chat module; replaceable backends) ---
+    val openWebSearchBackend = OpenWebSearchBackend(
+        client = httpClient,
+        config = {
+            val settings = settingsRepository.settings.first()
+            OwsConfig(
+                baseUrl = settings.openWebSearchBaseUrl,
+                timeoutSec = settings.openWebSearchTimeoutSec
+            )
+        }
+    )
+    val directSearchBackend = DirectSearchBackend(searchClient, settingsRepository)
+    val webSearchRouter = WebSearchRouter(
+        openWebSearch = openWebSearchBackend,
+        direct = directSearchBackend,
+        modeProvider = { settingsRepository.settings.first().webSearchMode },
+        directConfigured = {
+            val settings = settingsRepository.settings.first()
+            when (settings.searchProvider) {
+                SearchProvider.CUSTOM -> settings.searchBaseUrl.isNotBlank()
+                else -> settings.hasSearchApiKey
+            }
+        }
+    )
+    val webSourceRepository = WebSourceRepository(database.webSourceDao())
+    val webResearchService = WebResearchService(
+        router = webSearchRouter,
+        sessionCache = SearchSessionCache(),
+        sourceStore = webSourceRepository
+    )
+
     val alarmScheduler = AlarmScheduler(appContext)
     val watchScheduler = WatchScheduler(appContext)
     val reminderRepository = ReminderRepository(database.reminderDao(), alarmScheduler)
@@ -70,7 +112,8 @@ class AppContainer(context: Context) {
     val chatRepository = ChatRepository(
         conversationDao = database.conversationDao(),
         messageDao = database.messageDao(),
-        pendingActionDao = database.pendingActionDao()
+        pendingActionDao = database.pendingActionDao(),
+        webSourceDao = database.webSourceDao()
     )
     val memoryRepository = MemoryRepository(database.memoryDao())
     val approvalManager = ApprovalManager(database.pendingActionDao())
@@ -80,7 +123,7 @@ class AppContainer(context: Context) {
         reminderRepository = reminderRepository,
         watchRepository = watchRepository,
         calendarRepository = calendarRepository,
-        searchClient = searchClient,
+        webResearchService = webResearchService,
         emailRepository = emailRepository,
         settingsRepository = settingsRepository
     )
@@ -101,6 +144,8 @@ class AppContainer(context: Context) {
         register(UpdateCalendarEventTool())
         register(DeleteCalendarEventTool())
         register(WebSearchTool())
+        register(WebFetchTool())
+        register(WebResearchTool())
         register(ListUnreadEmailsTool())
         register(SearchEmailsTool())
         register(SummarizeEmailThreadTool())
@@ -114,7 +159,8 @@ class AppContainer(context: Context) {
         toolRegistry = toolRegistry,
         approvalManager = approvalManager,
         toolContext = toolContext,
-        memoryRepository = memoryRepository
+        memoryRepository = memoryRepository,
+        webSourceRepository = webSourceRepository
     )
 
     val memoryManager = MemoryManager(

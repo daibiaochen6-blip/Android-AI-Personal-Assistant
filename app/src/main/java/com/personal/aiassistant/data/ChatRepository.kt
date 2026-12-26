@@ -5,12 +5,14 @@ import com.personal.aiassistant.core.database.ConversationEntity
 import com.personal.aiassistant.core.database.MessageDao
 import com.personal.aiassistant.core.database.MessageEntity
 import com.personal.aiassistant.core.database.PendingActionDao
+import com.personal.aiassistant.core.database.WebSourceDao
 import kotlinx.coroutines.flow.Flow
 
 class ChatRepository(
     private val conversationDao: ConversationDao,
     private val messageDao: MessageDao,
-    private val pendingActionDao: PendingActionDao
+    private val pendingActionDao: PendingActionDao,
+    private val webSourceDao: WebSourceDao
 ) {
     fun observeConversations(): Flow<List<ConversationEntity>> = conversationDao.observeAll()
 
@@ -26,6 +28,7 @@ class ChatRepository(
 
     suspend fun deleteConversation(id: Long) {
         pendingActionDao.deleteForConversation(id)
+        webSourceDao.deleteForConversation(id)
         conversationDao.deleteById(id)
     }
 
@@ -55,6 +58,7 @@ class ChatRepository(
 
     suspend fun clearChatHistory() {
         pendingActionDao.deleteAll()
+        webSourceDao.deleteAll()
         messageDao.deleteAll()
         conversationDao.deleteAll()
     }

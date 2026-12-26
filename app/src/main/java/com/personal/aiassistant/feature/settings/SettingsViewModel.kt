@@ -8,6 +8,7 @@ import com.personal.aiassistant.agent.proactive.guard.ProactiveGuardService
 import com.personal.aiassistant.agent.proactive.notification.NotificationHelper
 import com.personal.aiassistant.data.AppSettings
 import com.personal.aiassistant.domain.SearchProvider
+import com.personal.aiassistant.domain.WebSearchMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +24,9 @@ data class SettingsUiState(
     val fetchedModels: List<String> = emptyList(),
     val modelMessage: String = "",
     val modelSuccess: Boolean = false,
+    val webSearchTesting: Boolean = false,
+    val webSearchTestSuccess: Boolean? = null,
+    val webSearchTestMessage: String = "",
     val message: String? = null
 )
 
@@ -97,14 +101,42 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun saveSearchSettings(provider: SearchProvider, baseUrl: String, newApiKey: String?) {
+    fun saveWebSearchSettings(
+        mode: WebSearchMode,
+        openWebSearchBaseUrl: String,
+        engines: List<String>,
+        provider: SearchProvider,
+        directBaseUrl: String,
+        newSearchApiKey: String?
+    ) {
         viewModelScope.launch {
+            settingsRepository.updateWebSearchSettings(
+                mode = mode,
+                openWebSearchBaseUrl = openWebSearchBaseUrl,
+                engines = engines
+            )
             settingsRepository.updateSearchSettings(
                 provider = provider,
-                baseUrl = baseUrl,
-                newApiKey = newApiKey?.takeIf { it.isNotBlank() }
+                baseUrl = directBaseUrl,
+                newApiKey = newSearchApiKey?.takeIf { it.isNotBlank() }
             )
             _uiState.update { it.copy(message = "已保存联网搜索配置。") }
+        }
+    }
+
+    fun testOpenWebSearch(baseUrl: String) {
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(webSearchTesting = true, webSearchTestSuccess = null, webSearchTestMessage = "")
+            }
+            val health = container.webSearchRouter.testOpenWebSearch(baseUrl)
+            _uiState.update {
+                it.copy(
+                    webSearchTesting = false,
+                    webSearchTestSuccess = health.reachable,
+                    webSearchTestMessage = health.message
+                )
+            }
         }
     }
 

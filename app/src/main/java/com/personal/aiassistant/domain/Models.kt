@@ -58,6 +58,12 @@ enum class SearchProvider(val label: String) {
     CUSTOM("Custom")
 }
 
+enum class WebSearchMode(val label: String) {
+    OPEN_WEBSEARCH("Open-WebSearch（免 Key）"),
+    AUTO("自动回退"),
+    DIRECT("直连 API")
+}
+
 object ReminderRepeat {
     const val NONE = "NONE"
     const val DAILY = "DAILY"

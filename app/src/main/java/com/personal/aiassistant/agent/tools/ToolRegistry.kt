@@ -1,8 +1,8 @@
 package com.personal.aiassistant.agent.tools
 
 import android.content.Context
-import com.personal.aiassistant.core.network.SearchClient
 import com.personal.aiassistant.core.network.ToolSpec
+import com.personal.aiassistant.core.websearch.WebResearchService
 import com.personal.aiassistant.data.CalendarRepository
 import com.personal.aiassistant.data.ReminderRepository
 import com.personal.aiassistant.data.SettingsRepository
@@ -19,7 +19,7 @@ data class ToolContext(
     val reminderRepository: ReminderRepository,
     val watchRepository: WatchRepository,
     val calendarRepository: CalendarRepository,
-    val searchClient: SearchClient,
+    val webResearchService: WebResearchService,
     val emailRepository: EmailRepository,
     val settingsRepository: SettingsRepository
 )

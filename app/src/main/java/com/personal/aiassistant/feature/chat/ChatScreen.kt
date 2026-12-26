@@ -1,7 +1,11 @@
 package com.personal.aiassistant.feature.chat
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -37,18 +42,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -57,6 +69,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.personal.aiassistant.AssistantApplication
 import com.personal.aiassistant.core.database.MessageEntity
 import com.personal.aiassistant.core.database.PendingActionEntity
+import com.personal.aiassistant.core.database.WebSourceEntity
 import com.personal.aiassistant.domain.PendingStatus
 import com.personal.aiassistant.ui.components.LoadingDots
 import com.personal.aiassistant.ui.components.PrimaryButton
@@ -87,6 +100,8 @@ fun friendlyToolName(name: String): String = when (name) {
     "update_calendar_event" -> "修改日程"
     "delete_calendar_event" -> "删除日程"
     "web_search" -> "联网搜索"
+    "web_fetch" -> "读取网页"
+    "web_research" -> "深入研究"
     "create_watch" -> "开启主动关注"
     "list_watches" -> "查看关注任务"
     "cancel_watch" -> "取消关注"
@@ -141,12 +156,14 @@ fun ChatConversation(
     val pending by vm.pendingActions.collectAsStateWithLifecycle()
     val conversation by vm.conversation.collectAsStateWithLifecycle()
     val hasApiKey by vm.hasApiKey.collectAsStateWithLifecycle()
+    val sources by vm.sources.collectAsStateWithLifecycle()
     val uiState by vm.uiState.collectAsState()
 
     ChatScreen(
         title = conversation?.title?.takeIf { it.isNotBlank() } ?: "新对话",
         messages = messages,
         pendingActions = pending.filter { it.status == PendingStatus.PENDING },
+        sources = sources,
         uiState = uiState,
         hasApiKey = hasApiKey,
         onSend = vm::sendMessage,
@@ -158,6 +175,7 @@ fun ChatConversation(
         onOpenMemory = onOpenMemory,
         onNewChat = onNewChat,
         onOpenHistory = onOpenHistory,
+        onOpenUrl = { url -> openExternalUrl(context, url) },
         navBarPadding = navBarPadding
     )
 }
@@ -167,6 +185,7 @@ private fun ChatScreen(
     title: String,
     messages: List<MessageEntity>,
     pendingActions: List<PendingActionEntity>,
+    sources: List<WebSourceEntity>,
     uiState: ChatUiState,
     hasApiKey: Boolean?,
     onSend: (String) -> Unit,
@@ -178,10 +197,13 @@ private fun ChatScreen(
     onOpenMemory: () -> Unit,
     onNewChat: (() -> Unit)?,
     onOpenHistory: (() -> Unit)?,
+    onOpenUrl: (String) -> Unit,
     navBarPadding: Boolean
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val sourcesByMessage = remember(sources) { sources.groupBy { it.messageId } }
+    val pendingSources = remember(sources) { sources.filter { it.messageId == null } }
 
     val extraItems = pendingActions.size + (if (uiState.isGenerating) 1 else 0) + 2
     LaunchedEffect(messages.size, pendingActions.size, uiState.isGenerating, uiState.streamingText.length) {
@@ -291,7 +313,12 @@ private fun ChatScreen(
             }
 
             items(messages, key = { it.id }) { message ->
-                MessageItem(message, onOpenSettings)
+                MessageItem(
+                    message = message,
+                    messageSources = sourcesByMessage[message.id].orEmpty(),
+                    onOpenSettings = onOpenSettings,
+                    onOpenUrl = onOpenUrl
+                )
             }
 
             items(pendingActions, key = { "pending_${it.id}" }) { action ->
@@ -311,11 +338,16 @@ private fun ChatScreen(
                         }
                         Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
                             if (uiState.streamingText.isNotEmpty()) {
-                                Text(
-                                    text = TextSanitizer.forDisplay(uiState.streamingText),
-                                    style = MiuixTheme.textStyles.main,
-                                    color = MiuixTheme.colorScheme.onBackground
+                                AssistantMessageText(
+                                    raw = uiState.streamingText,
+                                    sources = pendingSources,
+                                    color = MiuixTheme.colorScheme.onBackground,
+                                    onOpenUrl = onOpenUrl
                                 )
+                                if (pendingSources.isNotEmpty()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    SourceChips(sources = pendingSources, onOpenUrl = onOpenUrl)
+                                }
                                 Spacer(Modifier.height(8.dp))
                             }
                             LoadingDots()
@@ -398,7 +430,12 @@ private fun ChatEmptyHint(onSend: (String) -> Unit) {
 }
 
 @Composable
-private fun MessageItem(message: MessageEntity, onOpenSettings: () -> Unit) {
+private fun MessageItem(
+    message: MessageEntity,
+    messageSources: List<WebSourceEntity>,
+    onOpenSettings: () -> Unit,
+    onOpenUrl: (String) -> Unit
+) {
     when (message.role) {
         "user" -> {
             Row(
@@ -460,11 +497,12 @@ private fun MessageItem(message: MessageEntity, onOpenSettings: () -> Unit) {
                         )
                     }
                 } else {
-                    Text(
-                        text = TextSanitizer.forDisplay(message.content),
-                        style = MiuixTheme.textStyles.main,
+                    AssistantMessageText(
+                        raw = message.content,
+                        sources = messageSources,
                         color = MiuixTheme.colorScheme.onBackground,
-                        fontStyle = if (isCancelled) FontStyle.Italic else FontStyle.Normal,
+                        italic = isCancelled,
+                        onOpenUrl = onOpenUrl,
                         modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
                     )
                     if (isCancelled) {
@@ -476,15 +514,131 @@ private fun MessageItem(message: MessageEntity, onOpenSettings: () -> Unit) {
                         )
                     }
                 }
+                if (messageSources.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    SourceChips(sources = messageSources, onOpenUrl = onOpenUrl)
+                }
             }
         }
         "tool" -> ToolResultRow(message)
     }
 }
 
+/** Renders assistant text with [S#] citations highlighted and tappable (opens the original page). */
+@Composable
+private fun AssistantMessageText(
+    raw: String,
+    sources: List<WebSourceEntity>,
+    color: Color,
+    italic: Boolean = false,
+    onOpenUrl: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val display = remember(raw) { TextSanitizer.forDisplay(raw) }
+    val sourceByKey = remember(sources) { sources.associateBy { it.sourceKey } }
+    val linkColor = MiuixTheme.colorScheme.primary
+    val annotated = remember(display, sourceByKey, linkColor) {
+        buildCitationAnnotated(display, sourceByKey, linkColor)
+    }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val baseStyle = MiuixTheme.textStyles.main
+    BasicText(
+        text = annotated,
+        modifier = modifier.pointerInput(annotated) {
+            detectTapGestures { position ->
+                val result = layout ?: return@detectTapGestures
+                val offset = result.getOffsetForPosition(position)
+                val url = annotated.getStringAnnotations(tag = "URL", start = offset, end = offset)
+                    .firstOrNull()?.item
+                if (!url.isNullOrBlank()) onOpenUrl(url)
+            }
+        },
+        style = baseStyle.copy(
+            color = color,
+            fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal
+        ),
+        onTextLayout = { layout = it }
+    )
+}
+
+private fun buildCitationAnnotated(
+    display: String,
+    sourceByKey: Map<String, WebSourceEntity>,
+    linkColor: Color
+): AnnotatedString = buildAnnotatedString {
+    val regex = Regex("\\[S(\\d+)]")
+    var last = 0
+    for (match in regex.findAll(display)) {
+        if (match.range.first > last) append(display.substring(last, match.range.first))
+        val key = "S${match.groupValues[1]}"
+        val source = sourceByKey[key]
+        if (source != null && isHttpUrl(source.url)) {
+            pushStringAnnotation(tag = "URL", annotation = source.url)
+            withStyle(SpanStyle(color = linkColor, fontWeight = FontWeight.Medium)) {
+                append(match.value)
+            }
+            pop()
+        } else {
+            append(match.value)
+        }
+        last = match.range.last + 1
+    }
+    if (last < display.length) append(display.substring(last))
+}
+
+@Composable
+private fun SourceChips(sources: List<WebSourceEntity>, onOpenUrl: (String) -> Unit) {
+    if (sources.isEmpty()) return
+    val shown = sources.take(8)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        shown.forEach { source ->
+            val host = hostOf(source.url)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MiuixTheme.colorScheme.surface)
+                    .clickable { onOpenUrl(source.url) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "[${source.sourceKey}]",
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.primary
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = source.title.ifBlank { host.ifBlank { "来源" } },
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = host.ifBlank { "打开" },
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1
+                )
+            }
+        }
+        if (sources.size > shown.size) {
+            Text(
+                text = "还有 ${sources.size - shown.size} 个来源",
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onBackgroundVariant
+            )
+        }
+    }
+}
+
 @Composable
 private fun ToolResultRow(message: MessageEntity) {
     val success = message.status == "complete"
+    val preview = remember(message.content) { cleanToolText(message.content).take(160) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -509,7 +663,7 @@ private fun ToolResultRow(message: MessageEntity) {
                 color = MiuixTheme.colorScheme.onBackgroundVariant
             )
             Text(
-                text = message.content,
+                text = preview,
                 style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 2,
@@ -527,24 +681,67 @@ private fun LiveActivityRow(activity: ToolActivity) {
         "finished" -> if (activity.success == true) "完成" else "失败"
         else -> activity.status
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val detail = remember(activity.detail) { cleanToolText(activity.detail).take(140) }
+    Row(verticalAlignment = Alignment.Top) {
         if (activity.status == "running") {
-            CircularProgressIndicator(modifier = Modifier.size(13.dp), size = 13.dp, strokeWidth = 1.5.dp)
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .size(13.dp),
+                size = 13.dp,
+                strokeWidth = 1.5.dp
+            )
         } else {
             Icon(
                 imageVector = if (activity.status == "finished" && activity.success == false)
                     Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.onBackgroundVariant,
-                modifier = Modifier.size(14.dp)
+                modifier = Modifier
+                    .padding(top = 1.dp)
+                    .size(14.dp)
             )
         }
         Spacer(Modifier.width(8.dp))
-        Text(
-            text = "${friendlyToolName(activity.name)} · $label",
-            style = MiuixTheme.textStyles.footnote2,
-            color = MiuixTheme.colorScheme.onBackgroundVariant
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "${friendlyToolName(activity.name)} · $label",
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onBackgroundVariant
+            )
+            if (detail.isNotBlank()) {
+                Text(
+                    text = detail,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+        }
+    }
+}
+
+private fun cleanToolText(raw: String): String =
+    raw.replace(Regex("\\[/?UNTRUSTED_WEB_CONTENT[^\\]]*]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+private fun hostOf(url: String): String =
+    runCatching { Uri.parse(url).host }.getOrNull()?.removePrefix("www.").orEmpty()
+
+private fun isHttpUrl(url: String): Boolean {
+    val trimmed = url.trim()
+    return trimmed.startsWith("http://", ignoreCase = true) ||
+        trimmed.startsWith("https://", ignoreCase = true)
+}
+
+private fun openExternalUrl(context: Context, url: String) {
+    val trimmed = url.trim()
+    if (!isHttpUrl(trimmed)) return
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(trimmed)))
     }
 }
 

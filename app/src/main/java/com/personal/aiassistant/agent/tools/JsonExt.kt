@@ -1,5 +1,6 @@
 package com.personal.aiassistant.agent.tools
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -8,6 +9,20 @@ import kotlinx.serialization.json.contentOrNull
 fun JsonObject.str(key: String): String? {
     val value = (this[key] as? JsonPrimitive)?.contentOrNull
     return value?.takeIf { it.isNotBlank() && it != "null" }
+}
+
+/** Accepts either a JSON array of strings or a single string. */
+fun JsonObject.stringList(key: String): List<String> {
+    val element = this[key] ?: return emptyList()
+    return when (element) {
+        is JsonArray -> element.mapNotNull { item ->
+            (item as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        }
+        is JsonPrimitive -> listOfNotNull(
+            element.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+        )
+        else -> emptyList()
+    }
 }
 
 fun JsonObject.reqStr(key: String): String =

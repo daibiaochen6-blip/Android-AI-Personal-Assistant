@@ -48,6 +48,9 @@ class ChatViewModel(
     val conversation = container.chatRepository.observeConversation(conversationId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val sources = container.webSourceRepository.observeForConversation(conversationId)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val hasApiKey = container.settingsRepository.settings
         .map { it.hasApiKey }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -145,6 +148,16 @@ class ChatViewModel(
                     activities = others + ToolActivity(event.name, status, event.detail)
                 )
             }
+            is AgentEvent.ToolProgress -> _uiState.update { state ->
+                val detail = event.detail.ifBlank { event.stage }
+                val current = state.activities.firstOrNull { it.name == event.name && it.status == "running" }
+                val updated = if (current != null) {
+                    current.copy(detail = detail)
+                } else {
+                    ToolActivity(event.name, "running", detail)
+                }
+                state.copy(activities = state.activities.filterNot { it.name == event.name } + updated)
+            }
             is AgentEvent.ToolFinished -> _uiState.update { state ->
                 val others = state.activities.filterNot { it.name == event.name }
                 state.copy(
@@ -162,7 +175,7 @@ class ChatViewModel(
                     activities = others + ToolActivity(
                         name = event.action.toolName,
                         status = "awaiting",
-                        detail = "Waiting for your confirmation"
+                        detail = "等你确认"
                     )
                 )
             }
